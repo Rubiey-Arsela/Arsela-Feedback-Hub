@@ -37,9 +37,11 @@
   "env": {
     "staging": {
       "name": "arsela-feedback-hub-staging",
+      // Staging is served on the free workers.dev address (decision 17 Dec 2026).
+      "workers_dev": true,
       "vars": {
         "ENVIRONMENT": "staging",
-        "APP_BASE_URL": "https://REPLACE-staging-host",
+        "APP_BASE_URL": "https://arsela-feedback-hub-staging.REPLACE-account-subdomain.workers.dev",
         "OIDC_ISSUER": "REPLACE: e.g. https://login.microsoftonline.com/<tenant-id>/v2.0",
         "OIDC_CLIENT_ID": "REPLACE",
         "OIDC_PROVIDER_LABEL": "Microsoft 365",

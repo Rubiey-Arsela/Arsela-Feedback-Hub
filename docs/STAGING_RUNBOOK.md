@@ -10,7 +10,7 @@ Estimated time: about half a day, mostly waiting for DNS (Resend) and Microsoft 
 
 | Decision | Recommendation | Why it matters |
 | --- | --- | --- |
-| **Staging web address** | `feedback-staging.arselaresources.com.au` if the domain's DNS is on Cloudflare; otherwise the free `arsela-feedback-hub-staging.<your-account>.workers.dev` | The sign-in redirect URI and email links use it. Changing it later means updating Entra too |
+| **Staging web address** | **Decided: the free workers.dev address**, `https://arsela-feedback-hub-staging.<account-subdomain>.workers.dev`. Step 1 shows how to find `<account-subdomain>` | The sign-in redirect URI and email links use it. Changing it later means updating Entra too |
 | **Who has the Microsoft 365 / Entra admin role** | Whoever manages Arsela's Microsoft 365 tenant | Only they can register the sign-in app (Step 2) |
 | **Test accounts for role testing** | 4 Microsoft 365 test users in the Arsela tenant, e.g. `fh.test.reporter@`, `fh.test.dev@`, `fh.test.tester@`, `fh.test.viewer@` | The synthetic `@example.test` accounts only work with the local mock sign-in. Staging needs real mailboxes that Microsoft verifies |
 
@@ -30,8 +30,11 @@ Estimated time: about half a day, mostly waiting for DNS (Resend) and Microsoft 
    ```
 3. Copy the `database_id` printed by the first command into `wrangler.jsonc` under `env.staging.d1_databases`.
 4. Do **not** turn on public access for the R2 bucket.
+5. Find the account's workers.dev subdomain: in the Cloudflare dashboard, open **Workers & Pages**. The right-hand panel shows **Subdomain**, e.g. `arsela.workers.dev`. On first use it asks you to choose one; pick something like `arsela`. Your staging address is then:
+   `https://arsela-feedback-hub-staging.<subdomain>.workers.dev`
+   (for example `https://arsela-feedback-hub-staging.arsela.workers.dev`). Use this exact address in Steps 2 and 4.
 
-✅ Done when `npx wrangler d1 list` shows `feedback-hub-staging` and `npx wrangler r2 bucket list` shows the bucket.
+✅ Done when `npx wrangler d1 list` shows `feedback-hub-staging`, `npx wrangler r2 bucket list` shows the bucket, and you have written down the staging address.
 
 ---
 
@@ -96,7 +99,7 @@ npm run build:web
 npx wrangler deploy --env staging
 ```
 
-If you chose a custom staging address, add it in the Cloudflare dashboard: **Workers → arsela-feedback-hub-staging → Settings → Domains & Routes → Add custom domain**.
+`wrangler deploy` prints the workers.dev address at the end. It must match `APP_BASE_URL` exactly; if it doesn't, fix `APP_BASE_URL` and the Entra redirect URI, then deploy again.
 
 ✅ Done when `https://<staging address>` shows the Arsela sign-in page with **Sign in with Microsoft 365**.
 
