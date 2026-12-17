@@ -36,8 +36,8 @@ export async function api(cookie: string | null, method: string, path: string, b
 
 let n = 0;
 /** Creates a synthetic Feedback Hub account in the test identity database. */
-export async function makeUser(opts: { admin?: boolean; status?: string; mustChange?: boolean; password?: string | null } = {}) {
-  const email = `user${Date.now().toString(36)}${n++}@example.test`;
+export async function makeUser(opts: { admin?: boolean; status?: string; mustChange?: boolean; password?: string | null; domain?: string } = {}) {
+  const email = `user${Date.now().toString(36)}${n++}@${opts.domain ?? 'example.test'}`;
   const password = opts.password === undefined ? 'correct horse battery' : opts.password;
   const hash = password ? await hashPassword(password) : null;
   const row = await env.IDENTITY_DB.prepare(
@@ -62,8 +62,8 @@ export async function adminCookie() {
   return { cookie: r.cookie, user: u };
 }
 
-export async function staffCookie() {
-  const u = await makeUser();
+export async function staffCookie(domain?: string) {
+  const u = await makeUser({ domain });
   const r = await signIn(u.email, u.password);
   if (!r.cookie) throw new Error(`staff sign-in failed: ${JSON.stringify(r.json)}`);
   return { cookie: r.cookie, user: u };

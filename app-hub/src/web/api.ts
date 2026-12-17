@@ -15,6 +15,8 @@ export interface DirectoryApp {
   pending_note: string;
   logo_url: string | null;
   featured: boolean;
+  /** open: can open. sign_in: signed out. locked: no access for this person. pending: no link yet. */
+  access: 'open' | 'sign_in' | 'locked' | 'pending';
   install_options: InstallOption[];
 }
 
@@ -39,9 +41,45 @@ export interface AdminApp {
   logo_url: string | null;
   featured: boolean;
   visible: boolean;
+  open_to_all: boolean;
+  domains: string[];
   updated_at: string;
   updated_by: string;
   install_options: AdminInstallOption[];
+}
+
+export interface Domain {
+  domain: string;
+  label: string;
+}
+
+export type AccessReason = 'admin' | 'blocked' | 'granted' | 'everyone' | 'domain' | 'none' | 'signed_out';
+
+export interface PersonApp {
+  id: number;
+  name: string;
+  visible: boolean;
+  logo_url: string | null;
+  allowed: boolean;
+  reason: AccessReason;
+  override: 'grant' | 'block' | null;
+  default_allowed: boolean;
+}
+
+export interface Person {
+  email: string;
+  company: string | null;
+  account: { name: string; status: string; is_admin: boolean } | null;
+  apps: PersonApp[];
+}
+
+export interface Override {
+  email: string;
+  effect: 'grant' | 'block';
+  set_by: string;
+  set_at: string;
+  app_id: number;
+  app: string;
 }
 
 export interface SessionUser {

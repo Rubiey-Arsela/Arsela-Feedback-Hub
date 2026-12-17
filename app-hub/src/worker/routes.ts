@@ -1,7 +1,8 @@
 import type { Context } from 'hono';
 import { requireAdmin, newRouter, type AppEnv } from './app';
-import { adminApp, appInput, feedbackUrl, loadApps, publicApp, type AppInput, type AppRow } from './apps';
-import { HttpError, nowIso, sha256Hex } from './util';
+import { adminApp, appInput, feedbackUrl, loadApps, logoUrl, publicApp, type AppInput, type AppRow } from './apps';
+import { accessFor, decide, domainOf, sessionWho } from './access';
+import { HttpError, normEmail, nowIso, sha256Hex } from './util';
 
 // ----- Staff directory -----
 
@@ -19,7 +20,8 @@ publicRoutes.get('/config', (c) =>
 publicRoutes.get('/apps', async (c) => {
   if (c.env.DIRECTORY_ACCESS === 'signed_in' && !c.var.user) throw new HttpError(401, 'Sign in to see Arsela apps.', 'unauthenticated');
   const rows = await loadApps(c.env, { includeHidden: false });
-  return c.json({ apps: rows.map(({ app, options }) => publicApp(c.env, app, options)) });
+  const access = await accessFor(c.env, sessionWho(c.var.user), rows.map((r) => r.app));
+  return c.json({ apps: rows.map(({ app, options }) => publicApp(c.env, app, options, access.get(app.id)!)) });
 });
 
 // ----- Admin (server-enforced: Feedback Hub admins only) -----
@@ -62,15 +64,30 @@ function optionStatements(c: Context<AppEnv>, appId: number, input: AppInput) {
   ];
 }
 
+/** Saves "who can open it" when the form sends it (left out = unchanged). */
+async function accessStatements(c: Context<AppEnv>, appId: number, input: AppInput) {
+  const db = c.env.HUB_DB;
+  const out: D1PreparedStatement[] = [];
+  if (input.open_to_all !== undefined) out.push(db.prepare('UPDATE hub_apps SET open_to_all = ? WHERE id = ?').bind(input.open_to_all ? 1 : 0, appId));
+  if (input.domains !== undefined) {
+    const known = new Set(((await db.prepare('SELECT domain FROM hub_domains').all<{ domain: string }>()).results ?? []).map((r) => r.domain.toLowerCase()));
+    const unknown = input.domains.find((d) => !known.has(d));
+    if (unknown) throw new HttpError(400, `Unknown company domain: ${unknown}`, 'validation');
+    out.push(db.prepare('DELETE FROM hub_domain_rules WHERE app_id = ?').bind(appId));
+    for (const d of new Set(input.domains)) out.push(db.prepare('INSERT INTO hub_domain_rules (domain, app_id) VALUES (?, ?)').bind(d, appId));
+  }
+  return out;
+}
+
 async function respondWithApp(c: Context<AppEnv>, id: number, status: 200 | 201 = 200) {
   const rows = await loadApps(c.env, { includeHidden: true });
   const found = rows.find((r) => r.app.id === id)!;
-  return c.json({ app: adminApp(c.env, found.app, found.options) }, status);
+  return c.json({ app: adminApp(c.env, found.app, found.options, found.domains) }, status);
 }
 
 adminRoutes.get('/apps', async (c) => {
   const rows = await loadApps(c.env, { includeHidden: true });
-  return c.json({ apps: rows.map(({ app, options }) => adminApp(c.env, app, options)) });
+  return c.json({ apps: rows.map(({ app, options, domains }) => adminApp(c.env, app, options, domains)) });
 });
 
 adminRoutes.post('/apps', async (c) => {
@@ -85,7 +102,7 @@ adminRoutes.post('/apps', async (c) => {
     )
     .bind(input.name, input.description, input.category, input.link_source, input.launch_url, input.pending_note, input.icon, input.featured ? 1 : 0, input.visible ? 1 : 0, (max?.m ?? 0) + 10, nowIso(), c.var.user!.email)
     .first<{ id: number }>();
-  await db.batch(optionStatements(c, created!.id, input));
+  await db.batch([...optionStatements(c, created!.id, input), ...(await accessStatements(c, created!.id, input))]);
   await audit(c, 'app.create', { id: created!.id, name: input.name });
   return respondWithApp(c, created!.id, 201);
 });
@@ -100,6 +117,7 @@ adminRoutes.put('/apps/:id', async (c) => {
       `UPDATE hub_apps SET name = ?, description = ?, category = ?, link_source = ?, launch_url = ?, pending_note = ?, icon = ?, featured = ?, visible = ?, updated_at = ?, updated_by = ? WHERE id = ?`,
     ).bind(input.name, input.description, input.category, input.link_source, input.launch_url, input.pending_note, input.icon, input.featured ? 1 : 0, input.visible ? 1 : 0, nowIso(), c.var.user!.email, id),
     ...optionStatements(c, id, input),
+    ...(await accessStatements(c, id, input)),
   ]);
   await audit(c, 'app.update', { id, name: input.name, launch_url: before.launch_url !== input.launch_url ? { from: before.launch_url, to: input.launch_url } : undefined, visible: input.visible });
   return respondWithApp(c, id);
@@ -174,6 +192,61 @@ adminRoutes.delete('/apps/:id/logo', async (c) => {
   ]);
   await audit(c, 'app.logo_remove', { id });
   return respondWithApp(c, id);
+});
+
+// ----- People: look up anyone's access, grant or block apps for one person -----
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+adminRoutes.get('/domains', async (c) => {
+  const rows = (await c.env.HUB_DB.prepare('SELECT domain, label FROM hub_domains ORDER BY label').all<{ domain: string; label: string }>()).results ?? [];
+  return c.json({ domains: rows });
+});
+
+adminRoutes.get('/people', async (c) => {
+  const email = normEmail(c.req.query('email'));
+  if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Enter a full email address.', 'validation');
+  const [account, company, rows, overrides] = await Promise.all([
+    c.env.IDENTITY_DB.prepare('SELECT email, display_name, is_admin, status FROM users WHERE email = ? COLLATE NOCASE').bind(email).first<{ email: string; display_name: string; is_admin: number; status: string }>(),
+    c.env.HUB_DB.prepare('SELECT label FROM hub_domains WHERE domain = ?').bind(domainOf(email)).first<{ label: string }>(),
+    loadApps(c.env, { includeHidden: true }),
+    c.env.HUB_DB.prepare('SELECT app_id, effect FROM hub_user_access WHERE email = ?').bind(email).all<{ app_id: number; effect: 'grant' | 'block' }>(),
+  ]);
+  const isAdmin = account?.is_admin === 1 && account.status === 'active';
+  const access = await accessFor(c.env, { email, isAdmin }, rows.map((r) => r.app));
+  const ov = new Map((overrides.results ?? []).map((r) => [r.app_id, r.effect]));
+  return c.json({
+    email,
+    company: company?.label ?? null,
+    account: account ? { name: account.display_name, status: account.status, is_admin: isAdmin } : null,
+    apps: rows.map(({ app }) => {
+      const base = decide(app, { signedIn: true, isAdmin, domainAllows: rows.find((r) => r.app.id === app.id)!.domains.includes(domainOf(email)) });
+      return { id: app.id, name: app.name, visible: app.visible === 1, logo_url: logoUrl(app), ...access.get(app.id)!, override: ov.get(app.id) ?? null, default_allowed: base.allowed };
+    }),
+  });
+});
+
+adminRoutes.put('/people/access', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { email?: unknown; app_id?: unknown; effect?: unknown };
+  const email = normEmail(body.email);
+  const appId = Number(body.app_id);
+  if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Enter a full email address.', 'validation');
+  if (!['grant', 'block', 'default'].includes(body.effect as string)) throw new HttpError(400, 'Choose allow, block or default.', 'validation');
+  const app = await getApp(c, appId);
+  if (body.effect === 'default') await c.env.HUB_DB.prepare('DELETE FROM hub_user_access WHERE email = ? AND app_id = ?').bind(email, appId).run();
+  else
+    await c.env.HUB_DB.prepare('INSERT INTO hub_user_access (email, app_id, effect, set_by, set_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (email, app_id) DO UPDATE SET effect = excluded.effect, set_by = excluded.set_by, set_at = excluded.set_at')
+      .bind(email, appId, body.effect, c.var.user!.email, nowIso())
+      .run();
+  await audit(c, `access.${body.effect}`, { email, app_id: appId, app: app.name });
+  return c.json({ ok: true });
+});
+
+adminRoutes.get('/overrides', async (c) => {
+  const rows = await c.env.HUB_DB.prepare(
+    `SELECT u.email, u.effect, u.set_by, u.set_at, a.id AS app_id, a.name AS app FROM hub_user_access u JOIN hub_apps a ON a.id = u.app_id ORDER BY u.email, a.sort_order`,
+  ).all();
+  return c.json({ overrides: rows.results ?? [] });
 });
 
 // ----- Uploaded logos (served from the App Hub's own database) -----

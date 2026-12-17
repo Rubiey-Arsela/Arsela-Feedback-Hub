@@ -73,10 +73,24 @@ function InstallItem({ option, appName, isThisDevice }: { option: InstallOption;
   );
 }
 
-function AppCard({ app }: { app: DirectoryApp }) {
-  const placeholder = !app.url;
+function LockIcon() {
   return (
-    <li class={`card${app.featured ? ' card-featured' : ''}${placeholder ? ' card-placeholder' : ''}`} data-app={app.name}>
+    <svg class="lock-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2" />
+    </svg>
+  );
+}
+
+function AppCard({ app, onSignIn, feedback }: { app: DirectoryApp; onSignIn: () => void; feedback: string | null }) {
+  const placeholder = !app.url && app.access === 'pending';
+  const locked = app.access === 'locked';
+  return (
+    <li
+      class={`card${app.featured ? ' card-featured' : ''}${placeholder ? ' card-placeholder' : ''}${locked ? ' card-locked' : ''}`}
+      data-app={app.name}
+      data-access={app.access}
+    >
       <AppIcon name={app.name} src={app.logo_url} />
       <div class="card-body">
         <h2 class="card-title">{app.name}</h2>
@@ -94,6 +108,25 @@ function AppCard({ app }: { app: DirectoryApp }) {
                 →
               </span>
             </a>
+          ) : app.access === 'sign_in' ? (
+            <button type="button" class="btn-link sign-in-to-open" onClick={onSignIn}>
+              Sign in to open<SrOnly> {app.name}</SrOnly>
+            </button>
+          ) : locked ? (
+            <span class="locked-note">
+              <LockIcon />
+              <span>
+                You don’t have access yet.
+                {feedback && (
+                  <>
+                    {' '}
+                    <a href={feedback} target="_blank" rel="noopener">
+                      Request access<SrOnly> to {app.name} in Feedback Hub (opens in a new tab)</SrOnly>
+                    </a>
+                  </>
+                )}
+              </span>
+            </span>
           ) : (
             app.description && <span class="pending">{app.pending_note}</span>
           )}
@@ -107,6 +140,7 @@ function AppCard({ app }: { app: DirectoryApp }) {
 export function Directory({ config, onAuthChange }: { config: Config; onAuthChange: () => void }) {
   const [apps, setApps] = useState<DirectoryApp[] | null>(null);
   const [needsSignIn, setNeedsSignIn] = useState(false);
+  const [wantsSignIn, setWantsSignIn] = useState(false);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
 
@@ -122,7 +156,11 @@ export function Directory({ config, onAuthChange }: { config: Config; onAuthChan
         else setError('The app list could not be loaded. Check your connection and try again.');
       });
   };
-  useEffect(load, [config.user?.id]);
+  useEffect(() => {
+    // Drop the old list when the person changes, so nobody sees another person's access while it reloads.
+    setApps(null);
+    load();
+  }, [config.user?.id]);
 
   const shown = useMemo(() => (apps ?? []).filter((a) => matches(a, query)), [apps, query]);
   const feedback = config.feedback_url;
@@ -131,7 +169,7 @@ export function Directory({ config, onAuthChange }: { config: Config; onAuthChan
     onAuthChange();
   };
 
-  if (needsSignIn) return <SignInScreen mode="directory" feedbackUrl={feedback} onSignedIn={onAuthChange} />;
+  if (needsSignIn || (wantsSignIn && !config.user)) return <SignInScreen mode="directory" feedbackUrl={feedback} onSignedIn={onAuthChange} />;
 
   return (
     <div class="page">
@@ -145,6 +183,19 @@ export function Directory({ config, onAuthChange }: { config: Config; onAuthChan
             </a>
           )}
         </header>
+        {!config.user && apps && apps.some((a) => a.access === 'sign_in') && (
+          <div class="signin-banner">
+            <p>Sign in with your company email to open the apps you have access to.</p>
+            <button type="button" class="btn btn-primary" onClick={() => setWantsSignIn(true)}>
+              Sign in
+            </button>
+          </div>
+        )}
+        {config.user && (
+          <p class="signed-in-as small muted">
+            Signed in as <strong>{config.user.email}</strong>. Apps you can open show “Open app”.
+          </p>
+        )}
         <main>
           {
             <>
@@ -173,7 +224,7 @@ export function Directory({ config, onAuthChange }: { config: Config; onAuthChan
               {apps && shown.length > 0 && (
                 <ul class="grid" aria-label="Arsela apps">
                   {shown.map((a) => (
-                    <AppCard key={a.id} app={a} />
+                    <AppCard key={a.id} app={a} feedback={feedback} onSignIn={() => setWantsSignIn(true)} />
                   ))}
                 </ul>
               )}
@@ -202,7 +253,7 @@ export function Directory({ config, onAuthChange }: { config: Config; onAuthChan
       </div>
       <footer class="hub-footer">
         <img src="/brand/arsela-logo-navy.png" alt="Arsela Resources" width={86} height={26} />
-        <span class="muted small">Each app has its own sign-in.</span>
+        <span class="muted small">Some apps may still ask you to sign in again.</span>
         <span class="spacer" />
         {config.user ? (
           <>
@@ -216,9 +267,9 @@ export function Directory({ config, onAuthChange }: { config: Config; onAuthChan
             </button>
           </>
         ) : (
-          <a class="small muted" href="/admin">
-            Admin sign-in
-          </a>
+          <button type="button" class="btn-link small" onClick={() => setWantsSignIn(true)}>
+            Sign in
+          </button>
         )}
       </footer>
     </div>

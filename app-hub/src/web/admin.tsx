@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ApiError, PLATFORM_LABELS, request, type AdminApp, type AdminInstallOption, type Config, type Platform } from './api';
+import { ApiError, PLATFORM_LABELS, request, type AdminApp, type AdminInstallOption, type Config, type Domain, type Override, type Person, type PersonApp, type Platform } from './api';
 import { AppIcon, SignInScreen, SrOnly } from './ui';
 
 const PLATFORMS: Platform[] = ['ios', 'android', 'windows', 'macos', 'web'];
@@ -34,6 +34,8 @@ interface Draft {
   icon: string;
   featured: boolean;
   visible: boolean;
+  open_to_all: boolean;
+  domains: string[];
   options: Record<Platform, AdminInstallOption & { enabled: boolean }>;
 }
 
@@ -53,6 +55,8 @@ function toDraft(a: AdminApp | null): Draft {
     icon: a?.icon ?? '',
     featured: a?.featured ?? false,
     visible: a?.visible ?? true,
+    open_to_all: a?.open_to_all ?? false,
+    domains: a?.domains ?? [],
     options,
   };
 }
@@ -68,6 +72,8 @@ function fromDraft(d: Draft) {
     icon: d.icon,
     featured: d.featured,
     visible: d.visible,
+    open_to_all: d.open_to_all,
+    domains: d.domains,
     install_options: PLATFORMS.filter((p) => d.options[p].enabled).map((p) => {
       const { enabled: _e, ...o } = d.options[p];
       return o;
@@ -82,6 +88,12 @@ function AppForm({ app, config, onDone }: { app: AdminApp | null; config: Config
   const [removeLogo, setRemoveLogo] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [domains, setDomains] = useState<Domain[] | null>(null);
+  useEffect(() => {
+    request<{ domains: Domain[] }>('GET', '/api/admin/domains')
+      .then((r) => setDomains(r.domains))
+      .catch(() => setDomains([]));
+  }, []);
   const heading = useRef<HTMLHeadingElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -217,6 +229,33 @@ function AppForm({ app, config, onDone }: { app: AdminApp | null; config: Config
       </fieldset>
 
       <fieldset class="box stack">
+        <legend>Who can open it</legend>
+        <p class="muted small">
+          Everyone can see this card. These settings decide who gets “Open app”. Admins can always open it. To allow or block one person, use the People tab.
+        </p>
+        <label class="check">
+          <input type="checkbox" checked={d.open_to_all} onChange={(e) => set('open_to_all', e.currentTarget.checked)} /> Everyone, including people who are not signed in
+        </label>
+        {!d.open_to_all && (
+          <div class="stack indent" role="group" aria-label="Companies whose staff can open it">
+            <span class="small">Staff of these companies (by email address):</span>
+            {!domains && <span class="muted small">Loading companies…</span>}
+            {domains?.map((dm) => (
+              <label class="check" key={dm.domain}>
+                <input
+                  type="checkbox"
+                  checked={d.domains.includes(dm.domain)}
+                  onChange={(e) => set('domains', e.currentTarget.checked ? [...d.domains, dm.domain] : d.domains.filter((x) => x !== dm.domain))}
+                />{' '}
+                {dm.label} <span class="hint">@{dm.domain}</span>
+              </label>
+            ))}
+            {domains && !d.domains.length && <p class="alert alert-warn small">Only admins and people you allow on the People tab will be able to open it.</p>}
+          </div>
+        )}
+      </fieldset>
+
+      <fieldset class="box stack">
         <legend>Install options</legend>
         <p class="muted small">
           Optional. “Open app” stays the main action. Staff see “Install options” only for options marked as checked and approved, and only for the platforms
@@ -280,8 +319,20 @@ function AppForm({ app, config, onDone }: { app: AdminApp | null; config: Config
   );
 }
 
+function accessSummary(a: AdminApp, labels: Map<string, string>) {
+  if (a.open_to_all) return 'Open to everyone';
+  if (!a.domains.length) return 'Admins and chosen people only';
+  return a.domains.map((d) => labels.get(d) ?? d).join(', ');
+}
+
 function AppList({ config }: { config: Config }) {
   const [apps, setApps] = useState<AdminApp[] | null>(null);
+  const [domainLabels, setDomainLabels] = useState<Map<string, string>>(new Map());
+  useEffect(() => {
+    request<{ domains: Domain[] }>('GET', '/api/admin/domains')
+      .then((r) => setDomainLabels(new Map(r.domains.map((d) => [d.domain, d.label]))))
+      .catch(() => undefined);
+  }, []);
   const [editing, setEditing] = useState<AdminApp | 'new' | null>(null);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -376,6 +427,7 @@ function AppList({ config }: { config: Config }) {
                     {a.featured && <span class="tag">Highlighted</span>}
                     {!a.resolved_url && <span class="tag tag-warn">No link yet</span>}
                     {a.link_source === 'feedback_hub' && <span class="tag">Feedback Hub address</span>}
+                    <span class="tag tag-access">{accessSummary(a, domainLabels)}</span>
                     {a.category && <span class="tag">{a.category}</span>}
                     {verified > 0 && <span class="tag tag-ok">{verified} install option{verified > 1 ? 's' : ''}</span>}
                     {pending > 0 && <span class="tag tag-warn">{pending} not yet approved</span>}
@@ -407,11 +459,182 @@ function AppList({ config }: { config: Config }) {
   );
 }
 
+const REASONS: Record<PersonApp['reason'], string> = {
+  admin: 'Admin',
+  blocked: 'Blocked for this person',
+  granted: 'Allowed for this person',
+  everyone: 'Open to everyone',
+  domain: 'Allowed for their company',
+  none: 'Not allowed for their company',
+  signed_out: 'Not signed in',
+};
+
+function People() {
+  const [email, setEmail] = useState('');
+  const [person, setPerson] = useState<Person | null>(null);
+  const [overrides, setOverrides] = useState<Override[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+
+  const loadOverrides = () =>
+    request<{ overrides: Override[] }>('GET', '/api/admin/overrides')
+      .then((r) => setOverrides(r.overrides))
+      .catch(() => setOverrides([]));
+  useEffect(() => void loadOverrides(), []);
+
+  const lookUp = async (who: string) => {
+    setError('');
+    setStatus('');
+    setBusy(true);
+    try {
+      setPerson(await request<Person>('GET', `/api/admin/people?email=${encodeURIComponent(who.trim())}`));
+    } catch (e) {
+      setPerson(null);
+      setError(e instanceof ApiError ? e.message : 'Could not look up that person.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setAccess = async (app: PersonApp, effect: 'grant' | 'block' | 'default') => {
+    if (!person) return;
+    setError('');
+    try {
+      await request('PUT', '/api/admin/people/access', { email: person.email, app_id: app.id, effect });
+      setStatus(
+        effect === 'default'
+          ? `${app.name}: ${person.email} now follows their company's setting.`
+          : `${app.name}: ${person.email} is now ${effect === 'grant' ? 'allowed' : 'blocked'}.`,
+      );
+      await Promise.all([lookUp(person.email), loadOverrides()]);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not save.');
+    }
+  };
+
+  return (
+    <div class="stack">
+      <h2>People</h2>
+      <p class="muted small">
+        Look someone up by their work email to see which apps they can open. Allow or block one app for one person; “Company default” goes back to what their
+        company gets.
+      </p>
+      <form
+        class="row people-search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          lookUp(email);
+        }}
+      >
+        <label class="field grow">
+          Work email
+          <input type="email" inputMode="email" autocomplete="off" placeholder="name@company.com" value={email} onInput={(e) => setEmail(e.currentTarget.value)} />
+        </label>
+        <button type="submit" class="btn btn-primary" disabled={busy || !email.trim()}>
+          {busy ? 'Looking up…' : 'Look up'}
+        </button>
+      </form>
+      <p class="sr-only" role="status" aria-live="polite">
+        {status}
+      </p>
+      {status && <p class="alert alert-ok" aria-hidden="true">{status}</p>}
+      {error && (
+        <p class="alert alert-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      {person && (
+        <section class="box stack" aria-labelledby="person-title">
+          <h3 id="person-title">{person.account?.name || person.email}</h3>
+          <p class="small muted">
+            {person.email} · {person.company ?? 'Company not on the list'}
+            {person.account ? (person.account.is_admin ? ' · Admin' : person.account.status !== 'active' ? ` · Account ${person.account.status}` : '') : ' · No Feedback Hub account yet'}
+          </p>
+          {!person.account && <p class="small">You can still set access now; it applies once they have an account.</p>}
+          <ul class="people-apps">
+            {person.apps.map((a) => (
+              <li key={a.id} class="people-app" data-app={a.name}>
+                <AppIcon name={a.name} src={a.logo_url} size={36} />
+                <div class="admin-info">
+                  <strong>{a.name}</strong>
+                  <span class={`small ${a.allowed ? 'ok-text' : 'warn-text'}`}>
+                    {a.allowed ? 'Can open' : 'Cannot open'} · {REASONS[a.reason]}
+                  </span>
+                </div>
+                <label class="field people-choice">
+                  <SrOnly>Access to {a.name}</SrOnly>
+                  <select value={a.override ?? 'default'} onChange={(e) => setAccess(a, e.currentTarget.value as 'grant' | 'block' | 'default')} disabled={person.account?.is_admin}>
+                    <option value="default">Company default ({a.default_allowed ? 'can open' : 'cannot open'})</option>
+                    <option value="grant">Allow</option>
+                    <option value="block">Block</option>
+                  </select>
+                </label>
+              </li>
+            ))}
+          </ul>
+          {person.account?.is_admin && <p class="small muted">Admins can open every app. Change admin rights in Feedback Hub.</p>}
+        </section>
+      )}
+
+      <section class="stack">
+        <h3>Everyone with a personal setting</h3>
+        {!overrides && <p class="muted small">Loading…</p>}
+        {overrides && !overrides.length && <p class="muted small">No one yet. Everyone follows their company’s setting.</p>}
+        {overrides && overrides.length > 0 && (
+          <table class="overrides">
+            <thead>
+              <tr>
+                <th scope="col">Person</th>
+                <th scope="col">App</th>
+                <th scope="col">Setting</th>
+                <th scope="col">Set by</th>
+              </tr>
+            </thead>
+            <tbody>
+              {overrides.map((o) => (
+                <tr key={`${o.email}-${o.app_id}`}>
+                  <td>
+                    <button
+                      type="button"
+                      class="btn-link"
+                      onClick={() => {
+                        setEmail(o.email);
+                        lookUp(o.email);
+                      }}
+                    >
+                      {o.email}
+                    </button>
+                  </td>
+                  <td>{o.app}</td>
+                  <td>
+                    <span class={`tag ${o.effect === 'grant' ? 'tag-ok' : 'tag-warn'}`}>{o.effect === 'grant' ? 'Allowed' : 'Blocked'}</span>
+                  </td>
+                  <td class="small muted">
+                    {o.set_by} · {o.set_at.slice(0, 10)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </div>
+  );
+}
+
 export function Admin({ config, onAuthChange }: { config: Config; onAuthChange: () => void }) {
   const signOut = async () => {
     await request('POST', '/auth/logout').catch(() => undefined);
     onAuthChange();
   };
+  const [tab, setTab] = useState<'apps' | 'people'>(location.hash === '#people' ? 'people' : 'apps');
+  useEffect(() => {
+    const onHash = () => setTab(location.hash === '#people' ? 'people' : 'apps');
+    addEventListener('hashchange', onHash);
+    return () => removeEventListener('hashchange', onHash);
+  }, []);
   // After signing in, go to the app directory (easiest place to open apps); admins reach this page via "Manage apps".
   if (!config.user) return <SignInScreen mode="admin" feedbackUrl={config.feedback_url} onSignedIn={() => location.assign('/')} />;
   return (
@@ -439,7 +662,19 @@ export function Admin({ config, onAuthChange }: { config: Config; onAuthChange: 
               </div>
             </div>
           )}
-          {config.user.isAdmin && <AppList config={config} />}
+          {config.user.isAdmin && (
+            <>
+              <nav class="admin-tabs" aria-label="Admin sections">
+                <a href="/admin" aria-current={tab === 'apps' ? 'page' : undefined}>
+                  Apps
+                </a>
+                <a href="/admin#people" aria-current={tab === 'people' ? 'page' : undefined}>
+                  People and access
+                </a>
+              </nav>
+              {tab === 'apps' ? <AppList config={config} /> : <People />}
+            </>
+          )}
         </main>
       </div>
       {(

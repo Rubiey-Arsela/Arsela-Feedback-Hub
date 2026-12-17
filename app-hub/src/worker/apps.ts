@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { AppAccess } from './access';
 import type { Env } from './env';
 
 export const PLATFORMS = ['ios', 'android', 'windows', 'macos', 'web'] as const;
@@ -76,6 +77,9 @@ export const appInput = z
     featured: z.boolean(),
     visible: z.boolean(),
     install_options: z.array(installOptionInput).max(PLATFORMS.length),
+    // Who can open it. Left out = keep the current setting.
+    open_to_all: z.boolean().optional(),
+    domains: z.array(z.string().trim().toLowerCase().max(100)).max(50).optional(),
   })
   .superRefine((a, ctx) => {
     const seen = new Set<string>();
@@ -98,6 +102,7 @@ export interface AppRow {
   logo_version: string | null;
   featured: number;
   visible: number;
+  open_to_all: number;
   sort_order: number;
   updated_at: string;
   updated_by: string;
@@ -124,35 +129,47 @@ export function logoUrl(a: AppRow): string | null {
 }
 
 export async function loadApps(env: Env, opts: { includeHidden: boolean }) {
-  const [apps, opts2] = await env.HUB_DB.batch([
+  const [apps, opts2, rules] = await env.HUB_DB.batch([
     env.HUB_DB.prepare(`SELECT * FROM hub_apps ${opts.includeHidden ? '' : 'WHERE visible = 1'} ORDER BY sort_order, id`),
     env.HUB_DB.prepare(`SELECT * FROM hub_install_options ORDER BY app_id, CASE platform WHEN 'ios' THEN 1 WHEN 'android' THEN 2 WHEN 'windows' THEN 3 WHEN 'macos' THEN 4 ELSE 5 END`),
+    env.HUB_DB.prepare('SELECT domain, app_id FROM hub_domain_rules ORDER BY domain'),
   ]);
+  const domainsByApp = new Map<number, string[]>();
+  for (const r of (rules.results ?? []) as { domain: string; app_id: number }[]) {
+    if (!domainsByApp.has(r.app_id)) domainsByApp.set(r.app_id, []);
+    domainsByApp.get(r.app_id)!.push(r.domain);
+  }
   const byApp = new Map<number, InstallRow[]>();
   for (const o of (opts2.results ?? []) as unknown as InstallRow[]) {
     if (!byApp.has(o.app_id)) byApp.set(o.app_id, []);
     byApp.get(o.app_id)!.push(o);
   }
-  return ((apps.results ?? []) as unknown as AppRow[]).map((a) => ({ app: a, options: byApp.get(a.id) ?? [] }));
+  return ((apps.results ?? []) as unknown as AppRow[]).map((a) => ({ app: a, options: byApp.get(a.id) ?? [], domains: domainsByApp.get(a.id) ?? [] }));
 }
 
-/** What staff see: visible apps, resolved links, and only verified install options. */
-export function publicApp(env: Env, a: AppRow, options: InstallRow[]) {
-  const url = resolvedUrl(env, a);
+/**
+ * What staff see: every visible app, resolved links, and only verified install options.
+ * Apps the person cannot open keep their card but lose the link and install options.
+ */
+export function publicApp(env: Env, a: AppRow, options: InstallRow[], access: AppAccess) {
+  const link = resolvedUrl(env, a);
+  const url = access.allowed ? link : '';
   return {
     id: a.id,
     name: a.name,
     description: a.description,
     category: a.category,
     url: url || null,
-    pending_note: url ? '' : a.pending_note || 'Link to be confirmed',
+    pending_note: link ? '' : a.pending_note || 'Link to be confirmed',
+    // open: can open it. sign_in: signed out, may be able to after signing in. locked: no access. pending: no link yet.
+    access: !link ? 'pending' : access.allowed ? 'open' : access.reason === 'signed_out' ? 'sign_in' : 'locked',
     logo_url: logoUrl(a),
     featured: a.featured === 1,
-    install_options: options.filter((o) => o.verified === 1).map((o) => ({ platform: o.platform, url: o.url || null, instructions: o.instructions })),
+    install_options: !access.allowed ? [] : options.filter((o) => o.verified === 1).map((o) => ({ platform: o.platform, url: o.url || null, instructions: o.instructions })),
   };
 }
 
-export function adminApp(env: Env, a: AppRow, options: InstallRow[]) {
+export function adminApp(env: Env, a: AppRow, options: InstallRow[], domains: string[]) {
   return {
     id: a.id,
     name: a.name,
@@ -167,6 +184,8 @@ export function adminApp(env: Env, a: AppRow, options: InstallRow[]) {
     logo_url: logoUrl(a),
     featured: a.featured === 1,
     visible: a.visible === 1,
+    open_to_all: a.open_to_all === 1,
+    domains,
     sort_order: a.sort_order,
     updated_at: a.updated_at,
     updated_by: a.updated_by,

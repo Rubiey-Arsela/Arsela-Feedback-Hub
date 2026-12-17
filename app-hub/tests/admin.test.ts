@@ -37,15 +37,15 @@ describe('admin directory maintenance', () => {
     const c = await api(cookie, 'POST', '/api/admin/apps', appBody({ name: 'Pilot App', category: 'Operations' }));
     expect(c.status).toBe(201);
     const id = c.json.app.id;
-    let pub = (await api(null, 'GET', '/api/apps')).json.apps;
+    let pub = (await api(cookie, 'GET', '/api/apps')).json.apps;
     expect(pub.at(-1)).toMatchObject({ id, name: 'Pilot App', url: 'https://example.com/app', category: 'Operations' });
 
     const u = await api(cookie, 'PUT', `/api/admin/apps/${id}`, appBody({ name: 'Pilot App', launch_url: 'https://example.com/v2' }));
     expect(u.status).toBe(200);
-    expect((await api(null, 'GET', '/api/apps')).json.apps.find((a: any) => a.id === id).url).toBe('https://example.com/v2');
+    expect((await api(cookie, 'GET', '/api/apps')).json.apps.find((a: any) => a.id === id).url).toBe('https://example.com/v2');
 
     expect((await api(cookie, 'PATCH', `/api/admin/apps/${id}`, { visible: false })).status).toBe(200);
-    expect((await api(null, 'GET', '/api/apps')).json.apps.find((a: any) => a.id === id)).toBeUndefined();
+    expect((await api(cookie, 'GET', '/api/apps')).json.apps.find((a: any) => a.id === id)).toBeUndefined();
     const adminList = (await api(cookie, 'GET', '/api/admin/apps')).json.apps;
     expect(adminList.find((a: any) => a.id === id)).toMatchObject({ visible: false, launch_url: 'https://example.com/v2' });
 

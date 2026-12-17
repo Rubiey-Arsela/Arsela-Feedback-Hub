@@ -126,3 +126,45 @@ test('an admin reorders apps and the directory follows', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('li.card').first()).toHaveAttribute('data-app', 'Arsela Feedback Hub');
 });
+
+test('an admin sets which companies can open an app, and allows one person', async ({ page }) => {
+  await signInToAdmin(page, ADMIN);
+  // The seeded rules show on each row.
+  await expect(row(page, 'Arsela Feedback Hub').locator('.tag-access')).toHaveText('Open to everyone');
+  await expect(row(page, 'WiraSafe').locator('.tag-access')).toHaveText('Arsela Resources');
+  await expect(row(page, 'CoProjecta').locator('.tag-access')).toContainText('Maida Vale');
+
+  await page.getByRole('button', { name: 'Edit WiraSafe' }).click();
+  const who = page.getByRole('group', { name: 'Who can open it' });
+  await expect(who.getByRole('checkbox', { name: /Arsela Resources/ })).toBeChecked();
+  await expect(who.getByRole('checkbox', { name: /SFR/ })).not.toBeChecked();
+  await who.getByRole('checkbox', { name: /SFR/ }).check();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(row(page, 'WiraSafe').locator('.tag-access')).toHaveText('Arsela Resources, SFR');
+  // Put it back.
+  await page.getByRole('button', { name: 'Edit WiraSafe' }).click();
+  await page.getByRole('group', { name: 'Who can open it' }).getByRole('checkbox', { name: /SFR/ }).uncheck();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(row(page, 'WiraSafe').locator('.tag-access')).toHaveText('Arsela Resources');
+
+  // People: allow staff@example.test into WiraSafe, check the directory, then reset.
+  await page.getByRole('link', { name: 'People and access' }).click();
+  await page.getByLabel('Work email').fill(STAFF.email);
+  await page.getByRole('button', { name: 'Look up' }).click();
+  const wira = page.locator('li.people-app[data-app="WiraSafe"]');
+  await expect(wira).toContainText('Cannot open');
+  await wira.getByRole('combobox', { name: 'Access to WiraSafe' }).selectOption('grant');
+  await expect(wira).toContainText('Can open · Allowed for this person');
+  await expect(page.locator('table.overrides')).toContainText(STAFF.email);
+
+  const staff = await page.context().browser()!.newContext();
+  const sp = await staff.newPage();
+  await signIn(sp, STAFF);
+  await expect(card(sp, 'WiraSafe').getByRole('link', { name: /Open app WiraSafe/ })).toBeVisible();
+  await expect(card(sp, 'Coordinatra')).toHaveAttribute('data-access', 'locked');
+  await staff.close();
+
+  await wira.getByRole('combobox', { name: 'Access to WiraSafe' }).selectOption('default');
+  await expect(wira).toContainText('Cannot open');
+  await expect(page.getByText('No one yet.')).toBeVisible();
+});

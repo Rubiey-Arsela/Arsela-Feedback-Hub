@@ -8,7 +8,8 @@ afterEach(() => {
 
 describe('staff directory', () => {
   it('lists the SOW apps in order with the configured Feedback Hub link', async () => {
-    const r = await api(null, 'GET', '/api/apps');
+    const { cookie } = await staffCookie('arselaresources.com.au');
+    const r = await api(cookie, 'GET', '/api/apps');
     expect(r.status).toBe(200);
     const names = r.json.apps.map((a: any) => a.name);
     expect(names.slice(0, 8)).toEqual(['Arsela Feedback Hub', 'CoProjecta', 'Coordinatra', 'Maida Vale Weekly Brief', 'Costentra', 'WiraSafe', 'Beacon by Arsela', 'Haqsatara']);
@@ -33,7 +34,7 @@ describe('staff directory', () => {
     expect((await api(null, 'GET', '/api/config')).json.feedback_url).toBe('https://feedback.test/');
     envPatch.FEEDBACK_HUB_URL = 'https://feedback.arselaresources.example/';
     expect((await api(null, 'GET', '/api/config')).json.feedback_url).toBe('https://feedback.arselaresources.example/');
-    const apps = (await api(null, 'GET', '/api/apps')).json.apps;
+    const apps = (await api((await staffCookie('arselaresources.com.au')).cookie, 'GET', '/api/apps')).json.apps;
     expect(apps.find((a: any) => a.name === 'Arsela Feedback Hub').url).toBe('https://feedback.arselaresources.example/');
   });
 
@@ -53,11 +54,11 @@ describe('staff directory', () => {
       ],
     }));
     expect(created.status).toBe(201);
-    let pub = (await api(null, 'GET', '/api/apps')).json.apps.find((a: any) => a.id === created.json.app.id);
+    let pub = (await api(cookie, 'GET', '/api/apps')).json.apps.find((a: any) => a.id === created.json.app.id);
     expect(pub.install_options).toEqual([{ platform: 'android', url: 'https://play.google.com/store/apps/details?id=com.example', instructions: '' }]);
 
     await api(cookie, 'PATCH', `/api/admin/apps/${created.json.app.id}`, { visible: false });
-    pub = (await api(null, 'GET', '/api/apps')).json.apps.find((a: any) => a.id === created.json.app.id);
+    pub = (await api(cookie, 'GET', '/api/apps')).json.apps.find((a: any) => a.id === created.json.app.id);
     expect(pub).toBeUndefined();
   });
 

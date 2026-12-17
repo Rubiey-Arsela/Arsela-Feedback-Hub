@@ -14,9 +14,57 @@ const SOW_APPS: [name: string, url: string | null][] = [
 
 const card = (page: import('@playwright/test').Page, name: string) => page.locator(`li.card[data-app="${name}"]`);
 
-test.beforeEach(async ({ page }) => {
+// Synthetic local accounts from scripts/seed-identity.mjs. Admins can open every app;
+// example.test is not one of the four company domains, so staff there can only open Feedback Hub.
+const ADMIN = { email: 'admin@example.test', password: 'local-admin-password' };
+const STAFF = { email: 'staff@example.test', password: 'local-staff-password' };
+
+async function signInFromDirectory(page: import('@playwright/test').Page, who: { email: string; password: string }) {
   await page.goto('/');
-  await expect(card(page, 'Coordinatra')).toBeVisible();
+  await page.locator('.signin-banner').getByRole('button', { name: 'Sign in' }).click();
+  await page.getByLabel('Email address').fill(who.email);
+  await page.getByLabel('Password', { exact: true }).fill(who.password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByText(`Signed in as ${who.email}`)).toBeVisible();
+}
+
+test.describe('signed out', () => {
+  test('everyone sees every app; only Feedback Hub opens without signing in', async ({ page }) => {
+    await page.goto('/');
+    for (const [name, url] of SOW_APPS) {
+      const c = card(page, name);
+      await expect(c.getByRole('heading', { name })).toBeVisible();
+      if (name === 'Arsela Feedback Hub') await expect(c.getByRole('link', { name: /Open app/ })).toHaveAttribute('href', FEEDBACK);
+      else if (url) {
+        await expect(c.getByRole('link')).toHaveCount(0);
+        await expect(c.getByRole('button', { name: new RegExp(`Sign in to open ${name}`) })).toBeVisible();
+      }
+    }
+    // No app address reaches a signed-out browser except Feedback Hub's.
+    const html = await page.content();
+    expect(html).not.toContain('whsapp-admin.pages.dev');
+    await card(page, 'Beacon by Arsela').getByRole('button', { name: /Sign in to open/ }).click();
+    await expect(page.getByRole('heading', { name: 'Sign in to your apps' })).toBeVisible();
+    await page.getByRole('link', { name: '← Back to apps' }).click();
+    await expect(card(page, 'Coordinatra')).toBeVisible();
+  });
+
+  test('staff see a lock and “Request access” on apps their company does not get', async ({ page }) => {
+    await signInFromDirectory(page, STAFF);
+    await expect(card(page, 'Arsela Feedback Hub').getByRole('link', { name: /Open app/ })).toBeVisible();
+    const wira = card(page, 'WiraSafe');
+    await expect(wira).toHaveAttribute('data-access', 'locked');
+    await expect(wira).toContainText('You don’t have access yet.');
+    await expect(wira.getByRole('link', { name: /Request access to WiraSafe/ })).toHaveAttribute('href', FEEDBACK);
+    await expect(wira.getByRole('link', { name: /Open app/ })).toHaveCount(0);
+  });
+});
+
+test.describe('signed in with access to every app', () => {
+test.beforeEach(async ({ page }) => {
+  await signInFromDirectory(page, ADMIN);
+  // Wait for the signed-in list (with links), not the signed-out one it replaces.
+  await expect(card(page, 'Coordinatra').getByRole('link', { name: /Open app/ })).toBeVisible();
 });
 
 test('feedback button is at the top and opens the configured Feedback Hub', async ({ page }) => {
@@ -90,4 +138,5 @@ test('tapping a card opens the app in a new tab', async ({ page, context }) => {
   await popup.waitForLoadState();
   expect(popup.url()).toBe('https://coordinatra.pages.dev/');
   await popup.close();
+});
 });

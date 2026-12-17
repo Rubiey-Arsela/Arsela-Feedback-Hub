@@ -239,3 +239,35 @@ fieldset.box legend { font-weight: 800; color: var(--ink); padding: 0 .4rem; fon
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* ----- Access: locked cards, sign-in banner ----- */
+.card-locked { background: #fbfcfd; }
+.card-locked .app-icon { filter: grayscale(.35); opacity: .8; }
+.locked-note { display: inline-flex; gap: .4rem; align-items: flex-start; color: var(--cool-grey); font-size: .95rem; position: relative; z-index: 1; }
+.locked-note .lock-icon { flex: none; margin-top: .2rem; }
+.sign-in-to-open { font-size: 1.05rem; min-height: 32px; text-decoration: none; }
+.sign-in-to-open:hover { text-decoration: underline; }
+.signin-banner { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; justify-content: space-between; background: #eef4ff; border: 1px solid #c7d7fe; border-radius: var(--radius); padding: .85rem 1rem; margin: 0 0 1rem; }
+.signin-banner p { margin: 0; }
+.signed-in-as { margin: 0 0 1rem; }
+.alert-warn { background: var(--warn-bg); color: var(--warn); }
+
+/* ----- Admin: tabs, access tag, people ----- */
+.admin-tabs { display: flex; gap: .25rem; border-bottom: 1px solid #e4e7ec; margin-bottom: 1.25rem; }
+.admin-tabs a { padding: .6rem .9rem; text-decoration: none; color: var(--cool-grey); font-weight: 600; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.admin-tabs a[aria-current='page'] { color: var(--navy); border-bottom-color: var(--blue); }
+.tag-access { background: #eef4ff; color: #1d4ed8; }
+.people-search { align-items: flex-end; }
+.people-apps { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.people-app { display: flex; align-items: center; gap: .75rem; padding: .6rem .75rem; border: 1px solid #e4e7ec; border-radius: 10px; flex-wrap: wrap; }
+.people-app .admin-info { flex: 1 1 200px; }
+.people-choice { flex: 0 1 310px; }
+.ok-text { color: var(--ok); }
+.warn-text { color: var(--warn); }
+.overrides { width: 100%; border-collapse: collapse; font-size: .95rem; }
+.overrides th, .overrides td { text-align: left; padding: .5rem; border-bottom: 1px solid #e4e7ec; vertical-align: top; }
+@media (max-width: 640px) {
+  .overrides thead { display: none; }
+  .overrides tr { display: grid; padding: .5rem 0; border-bottom: 1px solid #e4e7ec; }
+  .overrides td { border: 0; padding: .15rem 0; }
+}

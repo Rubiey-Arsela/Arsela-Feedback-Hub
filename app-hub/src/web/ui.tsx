@@ -53,7 +53,7 @@ const COPY = {
   },
   directory: {
     title: 'Sign in to your apps',
-    sub: 'Find and open every Arsela app from one place, on your laptop or phone.',
+    sub: 'Use your company email to open every Arsela app you have access to, on your laptop or phone.',
   },
 };
 
@@ -102,8 +102,8 @@ export function SignInScreen({ mode, feedbackUrl, onSignedIn }: { mode: 'admin' 
       <main class="auth-left" aria-labelledby="signin-title">
         <div class="auth-top">
           <HubMark />
-          <a class="auth-back" href={mode === 'admin' ? '/' : feedbackUrl ?? '/'}>
-            {mode === 'admin' ? '← Back to apps' : 'Need help?'}
+          <a class="auth-back" href="/">
+            ← Back to apps
           </a>
         </div>
 

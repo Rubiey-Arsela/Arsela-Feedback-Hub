@@ -47,7 +47,8 @@ npm run e2e
   - Deactivating someone, removing admin rights or changing a password in Feedback Hub takes effect in the App Hub straight away.
   - First-time staff set their password in Feedback Hub.
 - **Directory data is the App Hub's own:** apps, install options, logos, sessions and the audit log live in `HUB_DB`. Nothing is added to the Feedback Hub database.
-- **Each listed app keeps its own sign-in and permissions.** The App Hub only links to them.
+- **Who can open which app** is set in the App Hub (`hub_domains`, `hub_domain_rules`, `hub_user_access` and `hub_apps.open_to_all`). The order of precedence is: admin, then the person's block, then the person's allow, then open to everyone, then their email's company. See `src/worker/access.ts` and the table in `docs/HANDOVER.md`.
+- **Each listed app still has its own sign-in.** The App Hub hides links a person can't use, but the apps don't check it yet (next phase: "Sign in with Arsela").
 
 ## Configuration (`wrangler.jsonc`)
 

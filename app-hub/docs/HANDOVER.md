@@ -9,6 +9,24 @@ Live checks on 17 Dec 2026:
 - sign-in reads Feedback Hub accounts (a made-up address got the normal "incorrect" reply);
 - three columns on a laptop and one on an iPhone, search working, no page errors.
 
+## Who can open which app (live 17 Dec 2026)
+
+Everyone sees every card. Whether a card shows "Open app" depends on who is signed in:
+
+| Who | Can open |
+| --- | --- |
+| Anyone, signed in or not | Arsela Feedback Hub |
+| @arselaresources.com.au | Every app |
+| @maidavale.com.my | CoProjecta, Beacon by Arsela, Costentra, Coordinatra, Maida Vale Weekly Brief |
+| @meridienone.ai, @sfr.com.my | CoProjecta, Beacon by Arsela, Costentra, Coordinatra |
+| Admins (Feedback Hub admins) | Every app |
+| Anyone else | Feedback Hub only |
+
+- Signed-out visitors see "Sign in to open" on the other cards. Signed-in staff see a lock and "Request access" (which goes to Feedback Hub) on apps they can't open.
+- Admins change a company's apps under **Manage apps → Edit → Who can open it**, and allow or block one app for one person under **People and access**. A person's allow or block wins over their company's setting, and every change is in the audit log.
+- Links to apps a person can't open are not sent to their browser. **This is not yet a lock inside the apps themselves:** anyone who already knows an app's address can still go there and use that app's own sign-in. Making the apps check the App Hub ("Sign in with Arsela") is the next phase, and Keith's apps (Coordinatra, Costentra, WiraSafe, Haqsatara) need his changes for it.
+- Checked live after deploying: the database rules match the table above, signed-out visitors get only Feedback Hub's link, the People API refuses signed-out requests (401), and the page shows no errors on a laptop or a phone.
+
 An admin sign-in on the live site has not been tried yet: Rubiey or Keith should sign in at `/admin` with their Feedback Hub password.
 
 ## What was delivered
@@ -82,7 +100,7 @@ An admin sign-in on the live site has not been tried yet: Rubiey or Keith should
 1. **Haqsatara:** launch URL and short description. Until then it shows as a placeholder card ("Link to be confirmed") with no link. Add them in `/admin`, or hide it.
 2. **Feedback Hub production URL.** Staging is set to the current live address, `https://arsela-feedback-hub.arsela.workers.dev/`. The SOW's `arsela-feedback-hub-staging.rubieysuhaimi.workers.dev` address did not respond when checked on 17 Dec 2026. When the company-domain address is approved, set `FEEDBACK_HUB_URL` for the environment and redeploy.
 3. **WiraSafe staff link.** It points to `https://whsapp-admin.pages.dev/`. That page is titled "WiraSafe Admin" ("hazard reporting, investigation and safety insights for MM"), so it is the admin portal. Its app icon is the MMC company logo, not a WiraSafe logo, so it was not used. Confirm the link staff should use and update it in `/admin`.
-4. **Directory access.** `DIRECTORY_ACCESS` is `open`: the app list is visible to anyone with the link, and each app still asks for its own sign-in. Set it to `signed_in` if only signed-in staff should see the list.
+4. **Directory access.** `DIRECTORY_ACCESS` is `open`: anyone with the link sees every card, as agreed; only Feedback Hub opens without signing in. Set it to `signed_in` to hide the list from signed-out visitors.
 5. **Feedback Hub app list.** Each listed app should be selectable by its intended users in Feedback Hub (SOW requirement; it is managed in Feedback Hub).
 6. **Approved logos** for CoProjecta, Coordinatra, Maida Vale Weekly Brief, WiraSafe and Haqsatara, and confirmation of Costentra's.
 7. **Install options.** Add and tick each one only once its store link, download or instructions have been checked.
