@@ -2,6 +2,8 @@
 
 An internal directory where staff find and open Arsela apps on laptops, iPhones and Android phones, with one clear route to Arsela Feedback Hub. Built to the *Arsela App Hub SOW (draft for review)* and its design mockup.
 
+**Live:** https://arsela-app-hub.arsela.workers.dev
+
 It is a separate Cloudflare Worker, built with the same stack as Feedback Hub: Hono, Preact, D1, Vitest and Playwright.
 
 | | |

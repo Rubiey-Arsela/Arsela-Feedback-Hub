@@ -1,6 +1,15 @@
 # Arsela App Hub: MVP handover
 
-**Status, 17 Dec 2026:** working MVP, tested locally. **Not deployed.** Staging and production deployment each need separate approval.
+**Status, 17 Dec 2026: live** at **https://arsela-app-hub.arsela.workers.dev** (owner decision: deploy straight to live, no staging copy).
+Worker `arsela-app-hub`, App Hub database `app-hub`; sign-in reads the live Feedback Hub accounts.
+Live checks on 17 Dec 2026:
+- page, styles and icons served;
+- all seven apps listed with the expected links, with Haqsatara as a placeholder;
+- admin API refuses signed-out requests (401);
+- sign-in reads Feedback Hub accounts (a made-up address got the normal "incorrect" reply);
+- three columns on a laptop and one on an iPhone, search working, no page errors.
+
+An admin sign-in on the live site has not been tried yet: Rubiey or Keith should sign in at `/admin` with their Feedback Hub password.
 
 ## What was delivered
 
@@ -80,23 +89,21 @@
 8. **Each production destination URL** in the initial list (all are currently `*.pages.dev` addresses).
 9. **If Feedback Hub moves to Microsoft 365 sign-in,** the App Hub needs the same sign-in added. It currently accepts Feedback Hub passwords only.
 
-## Deploying (after approval)
+## Redeploying
 
 Run from `app-hub/`:
 
 ```bash
-bash scripts/deploy-staging.sh
+bash scripts/deploy.sh
 ```
 
 It:
-1. creates the App Hub's own `app-hub-staging` database if it is missing, and writes its id into `wrangler.jsonc` (commit that change);
-2. applies the App Hub migrations to that database only;
-3. deploys the `arsela-app-hub` Worker at `https://arsela-app-hub.<account subdomain>.workers.dev`. In a Claude cloud session the page files are bundled into the Worker, because the proxy breaks static-asset uploads.
+- reuses the `app-hub` database (it creates it only if missing, and writes its id into `wrangler.jsonc`);
+- applies any new App Hub migrations to that database only;
+- redeploys the `arsela-app-hub` Worker.
 
-Check it afterwards: sign in as an admin, then add, edit and hide a test app, and delete it.
+In a Claude cloud session, the page files are bundled into the Worker because the proxy breaks static-asset uploads. Directory content (apps, links, logos, install options) is managed in `/admin` and needs no redeploy.
 
-A dry run built cleanly on 17 Dec 2026. It shows the bindings `HUB_DB` (`app-hub-staging`), `IDENTITY_DB` (`feedback-hub-staging`, the live Feedback Hub database) and `FEEDBACK_HUB_URL` (the live Feedback Hub). The steps that call Cloudflare have not been run.
+To change the Feedback Hub address (e.g. the company domain), set `FEEDBACK_HUB_URL` in `env.production` in `wrangler.jsonc`, then redeploy.
 
-**Note:** Feedback Hub's "staging" environment is the live Feedback Hub. A staging App Hub is therefore reachable by anyone with its link and signs staff in against real accounts. The App Hub only reads the `users` table.
-
-**Never** apply the `identity-dev/` files to `IDENTITY_DB`: they are for local use only, and no migrations directory is set for that binding in staging or production.
+`IDENTITY_DB` is the live Feedback Hub database. Its wrangler environment there is named "staging". The App Hub only reads its `users` table. **Never** apply the `identity-dev/` files to it: they are for local use only.
