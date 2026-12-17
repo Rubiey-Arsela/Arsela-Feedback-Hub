@@ -291,3 +291,20 @@ describe('AC6 GitHub integration', () => {
     expect((await api(keith, 'POST', `/issues/${r.json.ref}/transition`, { action: 'start' })).status).toBe(200);
   });
 });
+
+describe('saving repositories before the GitHub App is set up', () => {
+  it('saves the repository untested, and tickets offer no GitHub actions until credentials exist', async () => {
+    const app = ap['Coordinatra'];
+    const r = await api(rubiey, 'PUT', `/admin/applications/${app}/github`, { repo: 'Rubiey-Arsela/WeeklyBrief' });
+    expect(r.status).toBe(200);
+    expect(r.json.pending).toBe(true);
+    const o = await api(rubiey, 'GET', '/admin/overview');
+    expect(o.json.github_app_configured).toBe(false);
+    expect(o.json.github.find((g: { application_id: number }) => g.application_id === app)).toMatchObject({ repo_owner: 'Rubiey-Arsela', repo_name: 'WeeklyBrief', enabled: 1, last_test_ok: 0 });
+    const t = await api(rubiey, 'POST', '/issues', { company_id: co['Maida Vale'], application_id: app, type: 'bug', title: 'Pending GitHub', description: 'x' });
+    const d = await api(rubiey, 'GET', `/issues/${t.json.ref}`);
+    expect(d.json.permissions.github).toBe(false);
+    expect(d.json.issue.github_connected).toBe(false);
+    await api(rubiey, 'DELETE', `/admin/applications/${app}/github`);
+  });
+});

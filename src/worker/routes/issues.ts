@@ -3,6 +3,7 @@ import type { Context } from 'hono';
 import { newRouter, type AppEnv } from '../app';
 import type { IssueRow, UserRow } from '../env';
 import { eligiblePeople, getUser, historyStmt, loadIssue, requirePerm, routeTicket, userHasRole } from '../issues-lib';
+import { githubConfigured } from '../github';
 import { dispatchPending, handoffJobs, jobStatements, newIssueJobs, reporterUpdateJobs, STATUS_LABEL, type Job } from '../notify';
 import { HttpError, normEmail, nowIso, randomToken, todayIso } from '../util';
 
@@ -292,7 +293,7 @@ issueRoutes.get('/:ref', async (c) => {
       tester_name: m.tester_name,
       triage_owner_name: m.triage_owner_name,
       has_secondary_owner: !!m.secondary_owner_id,
-      github_connected: !!m.github_connected,
+      github_connected: !!m.github_connected && githubConfigured(c.env),
       duplicate_of: duplicateOf,
       duplicates: dupsRows,
       overdue: !!issue.target_date && issue.target_date < todayIso() && issue.status !== 'closed' && !issue.archived_at,
@@ -304,7 +305,7 @@ issueRoutes.get('/:ref', async (c) => {
     tests: tests.results,
     closures: closureRows,
     github_links: ghLinks.results,
-    permissions: { ...perms, github: perms.github && !!m.github_connected },
+    permissions: { ...perms, github: perms.github && !!m.github_connected && githubConfigured(c.env) },
     is_own: access.isOwnReport(issue),
   });
 });

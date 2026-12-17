@@ -256,7 +256,10 @@ adminRoutes.put('/applications/:id/github', async (c) => {
   let installationId: number | null = null;
   let ok = 0;
   let message = '';
-  try {
+  // Before the GitHub App is set up, save the repository so it can be tested later.
+  const pending = !githubConfigured(c.env);
+  if (pending) message = 'Saved. It will be tested once the GitHub App is set up.';
+  else try {
     const r = await testConnection(c.env, owner, name);
     installationId = r.installationId;
     ok = 1;
@@ -264,18 +267,18 @@ adminRoutes.put('/applications/:id/github', async (c) => {
   } catch (e) {
     message = e instanceof GitHubError || e instanceof HttpError ? e.message : String(e);
   }
-  if (!ok) throw new HttpError(400, `Connection test failed: ${message}`, 'github_test_failed');
+  if (!ok && !pending) throw new HttpError(400, `Connection test failed: ${message}`, 'github_test_failed');
   const now = nowIso();
   await c.env.DB.prepare(
     `INSERT INTO app_github (application_id, repo_owner, repo_name, installation_id, enabled, connected_by_id, connected_at, last_test_at, last_test_ok, last_test_message)
-     VALUES (?, ?, ?, ?, 1, ?, ?, ?, 1, ?)
+     VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
      ON CONFLICT (application_id) DO UPDATE SET repo_owner = excluded.repo_owner, repo_name = excluded.repo_name, installation_id = excluded.installation_id,
-       enabled = 1, connected_by_id = excluded.connected_by_id, connected_at = excluded.connected_at, last_test_at = excluded.last_test_at, last_test_ok = 1, last_test_message = excluded.last_test_message`,
+       enabled = 1, connected_by_id = excluded.connected_by_id, connected_at = excluded.connected_at, last_test_at = excluded.last_test_at, last_test_ok = excluded.last_test_ok, last_test_message = excluded.last_test_message`,
   )
-    .bind(id, owner, name, installationId, c.var.access.user.id, now, now, message)
+    .bind(id, owner, name, installationId, c.var.access.user.id, now, pending ? null : now, ok, message)
     .run();
   await audit(c, 'github.connect', { application_id: id, repo });
-  return c.json({ ok: true, message });
+  return c.json({ ok: true, pending, message });
 });
 
 adminRoutes.post('/applications/:id/github/test', async (c) => {

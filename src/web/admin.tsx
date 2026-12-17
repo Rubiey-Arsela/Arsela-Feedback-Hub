@@ -192,13 +192,13 @@ function AppEditor({ o, a, onDone }: { o: O; a: O; onDone: () => void }) {
       </div>
       <div style={{ borderTop: '1px solid var(--light-grey)', paddingTop: '.75rem' }}>
         <h3>GitHub repository</h3>
-        {!o.github_app_configured && <p class="notice notice-warn">The Arsela GitHub App credentials are not configured on the server yet, so connections cannot be tested.</p>}
+        {!o.github_app_configured && <p class="notice notice-warn">GitHub isn't switched on yet. You can save this app's repository now; it will be tested once the GitHub App is set up.</p>}
         <div class="row">
           <input type="text" placeholder="owner/repository" value={repo} onInput={(e) => setRepo((e.target as HTMLInputElement).value)} style={{ maxWidth: '300px' }} aria-label="GitHub repository" />
-          <button class="btn" onClick={() => act(() => api('PUT', `/admin/applications/${a.id}/github`, { repo }), 'Repository connected', onDone)} disabled={!repo.includes('/')}>
-            Connect &amp; test
+          <button class="btn" onClick={() => act(() => api('PUT', `/admin/applications/${a.id}/github`, { repo: repo.trim() }), o.github_app_configured ? 'Repository connected' : 'Repository saved', onDone)} disabled={!repo.includes('/')}>
+            {o.github_app_configured ? <>Connect &amp; test</> : 'Save repository'}
           </button>
-          {gh?.enabled ? (
+          {gh?.enabled && o.github_app_configured ? (
             <>
               <button class="btn" onClick={() => act(() => api('POST', `/admin/applications/${a.id}/github/test`).then((r: O) => { if (!r.ok) throw new ApiError(400, r.message); }), 'Connection OK', onDone)}>
                 Test
@@ -209,7 +209,8 @@ function AppEditor({ o, a, onDone }: { o: O; a: O; onDone: () => void }) {
             </>
           ) : null}
         </div>
-        {gh && <p class="small muted">Last test: {gh.last_test_at ? `${fmtDate(gh.last_test_at, true)}, ${gh.last_test_ok ? 'OK' : 'failed'}: ${gh.last_test_message}` : 'never'}</p>}
+        {gh && !o.github_app_configured && <p class="small muted">Saved: {gh.repo_owner}/{gh.repo_name}. Not tested yet.</p>}
+        {gh && o.github_app_configured && <p class="small muted">Last test: {gh.last_test_at ? `${fmtDate(gh.last_test_at, true)}, ${gh.last_test_ok ? 'OK' : 'failed'}: ${gh.last_test_message}` : 'never'}</p>}
       </div>
     </div>
   );
