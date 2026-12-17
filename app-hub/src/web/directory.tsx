@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { ApiError, PLATFORM_LABELS, request, type Config, type DirectoryApp, type InstallOption, type Platform } from './api';
-import { AppIcon, SignInForm, SrOnly } from './ui';
+import { AppIcon, SignInScreen, SrOnly } from './ui';
 
 const normalise = (s: string) =>
   s
@@ -131,6 +131,8 @@ export function Directory({ config, onAuthChange }: { config: Config; onAuthChan
     onAuthChange();
   };
 
+  if (needsSignIn) return <SignInScreen mode="directory" feedbackUrl={feedback} onSignedIn={onAuthChange} />;
+
   return (
     <div class="page">
       <div class="panel">
@@ -144,9 +146,7 @@ export function Directory({ config, onAuthChange }: { config: Config; onAuthChan
           )}
         </header>
         <main>
-          {needsSignIn ? (
-            <SignInForm feedbackUrl={feedback} intro="Use your Arsela Feedback Hub email and password to see Arsela apps." onSignedIn={onAuthChange} />
-          ) : (
+          {
             <>
               <div class="search" role="search">
                 <label for="app-search" class="sr-only">
@@ -197,7 +197,7 @@ export function Directory({ config, onAuthChange }: { config: Config; onAuthChan
                 </div>
               )}
             </>
-          )}
+          }
         </main>
       </div>
       <footer class="hub-footer">

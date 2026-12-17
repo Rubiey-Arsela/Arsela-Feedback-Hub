@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ApiError, PLATFORM_LABELS, request, type AdminApp, type AdminInstallOption, type Config, type Platform } from './api';
-import { AppIcon, SignInForm, SrOnly } from './ui';
+import { AppIcon, SignInScreen, SrOnly } from './ui';
 
 const PLATFORMS: Platform[] = ['ios', 'android', 'windows', 'macos', 'web'];
 
@@ -411,6 +411,7 @@ export function Admin({ config, onAuthChange }: { config: Config; onAuthChange: 
     await request('POST', '/auth/logout').catch(() => undefined);
     onAuthChange();
   };
+  if (!config.user) return <SignInScreen mode="admin" feedbackUrl={config.feedback_url} onSignedIn={onAuthChange} />;
   return (
     <div class="page page-admin">
       <div class="panel">
@@ -421,10 +422,7 @@ export function Admin({ config, onAuthChange }: { config: Config; onAuthChange: 
           </a>
         </header>
         <main>
-          {!config.user && (
-            <SignInForm feedbackUrl={config.feedback_url} intro="Admins: use your Arsela Feedback Hub email and password." onSignedIn={onAuthChange} />
-          )}
-          {config.user && !config.user.isAdmin && (
+          {!config.user.isAdmin && (
             <div class="stack">
               <p class="alert alert-error" role="alert">
                 You are signed in as {config.user.email}, which does not have admin access to the App Hub. Feedback Hub admins can manage the directory.
@@ -439,10 +437,10 @@ export function Admin({ config, onAuthChange }: { config: Config; onAuthChange: 
               </div>
             </div>
           )}
-          {config.user?.isAdmin && <AppList config={config} />}
+          {config.user.isAdmin && <AppList config={config} />}
         </main>
       </div>
-      {config.user && (
+      {(
         <footer class="hub-footer">
           <span class="small muted">Signed in as {config.user.email}</span>
           <span class="spacer" />

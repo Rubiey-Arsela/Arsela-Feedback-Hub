@@ -6,9 +6,9 @@ const STAFF = { email: 'staff@example.test', password: 'local-staff-password' };
 
 async function signIn(page: Page, who: { email: string; password: string }) {
   await page.goto('/admin');
-  await page.getByLabel('Email').fill(who.email);
-  await page.getByLabel('Password').fill(who.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByLabel('Email address').fill(who.email);
+  await page.getByLabel('Password', { exact: true }).fill(who.password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
 
 const row = (page: Page, name: string) => page.locator(`li.admin-row[data-app="${name}"]`);
@@ -30,7 +30,9 @@ test('non-admin staff cannot edit the directory', async ({ page }) => {
 
 test('signed-out visitors are asked to sign in, and the server refuses them', async ({ page }) => {
   await page.goto('/admin');
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await page.getByRole('button', { name: 'Show password' }).click();
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text');
   expect((await page.request.get('/api/admin/apps')).status()).toBe(401);
 });
 
