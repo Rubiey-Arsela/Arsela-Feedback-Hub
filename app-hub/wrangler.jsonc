@@ -1,0 +1,64 @@
+// Arsela App Hub: Cloudflare Worker configuration.
+// The App Hub keeps its own directory data in HUB_DB and reads staff accounts (read-only) from the
+// Arsela Feedback Hub database bound as IDENTITY_DB, so staff and admins use their Feedback Hub sign-in.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "arsela-app-hub-dev",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/auth/*", "/logos/*"]
+  },
+  // Top level = local development only (synthetic @example.test accounts in a local identity database).
+  "vars": {
+    "ENVIRONMENT": "development",
+    // Where "Report an issue or share feedback" and the Feedback Hub card go.
+    "FEEDBACK_HUB_URL": "https://arsela-feedback-hub.arsela.workers.dev/",
+    // "open": anyone with the link sees the directory. "signed_in": staff must sign in first. Admin always needs sign-in.
+    "DIRECTORY_ACCESS": "open",
+    "SESSION_TTL_HOURS": "12"
+  },
+  "d1_databases": [
+    { "binding": "HUB_DB", "database_name": "app-hub-dev", "database_id": "00000000-0000-0000-0000-000000000001", "migrations_dir": "migrations" },
+    // Local stand-in for the Feedback Hub users table (identity-dev/). Never point this at production data locally.
+    { "binding": "IDENTITY_DB", "database_name": "feedback-hub-identity-dev", "database_id": "00000000-0000-0000-0000-000000000002", "migrations_dir": "identity-dev" }
+  ],
+  "env": {
+    "staging": {
+      "name": "arsela-app-hub",
+      "account_id": "15a07465da5c8e32bb9fb326e5336782",
+      "workers_dev": true,
+      "preview_urls": false,
+      "vars": {
+        "ENVIRONMENT": "staging",
+        // Current live Feedback Hub address. Change here when the company-domain address is confirmed.
+        "FEEDBACK_HUB_URL": "https://arsela-feedback-hub.arsela.workers.dev/",
+        // CONFIRM BEFORE RELEASE: whether staff must sign in to see the directory.
+        "DIRECTORY_ACCESS": "open",
+        "SESSION_TTL_HOURS": "12"
+      },
+      "d1_databases": [
+        { "binding": "HUB_DB", "database_name": "app-hub-staging", "database_id": "REPLACE-with-app-hub-staging-d1-id", "migrations_dir": "migrations" },
+        // The live Feedback Hub database (read only from the App Hub: it only reads users).
+        { "binding": "IDENTITY_DB", "database_name": "feedback-hub-staging", "database_id": "424abd35-9783-45bb-befd-49ed4f7ed476" }
+      ]
+    },
+    "production": {
+      "name": "arsela-app-hub-production",
+      "vars": {
+        "ENVIRONMENT": "production",
+        "FEEDBACK_HUB_URL": "https://REPLACE-approved-feedback-hub-production-url/",
+        "DIRECTORY_ACCESS": "open",
+        "SESSION_TTL_HOURS": "12"
+      },
+      "d1_databases": [
+        { "binding": "HUB_DB", "database_name": "app-hub-production", "database_id": "REPLACE", "migrations_dir": "migrations" },
+        { "binding": "IDENTITY_DB", "database_name": "feedback-hub-production", "database_id": "REPLACE" }
+      ]
+    }
+  }
+}

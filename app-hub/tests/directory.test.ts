@@ -1,0 +1,73 @@
+import { env } from 'cloudflare:workers';
+import { afterEach, describe, expect, it } from 'vitest';
+import { adminCookie, api, appBody, call, envPatch, staffCookie } from './helpers';
+
+afterEach(() => {
+  for (const k of Object.keys(envPatch)) delete envPatch[k];
+});
+
+describe('staff directory', () => {
+  it('lists the SOW apps in order with the configured Feedback Hub link', async () => {
+    const r = await api(null, 'GET', '/api/apps');
+    expect(r.status).toBe(200);
+    const names = r.json.apps.map((a: any) => a.name);
+    expect(names.slice(0, 7)).toEqual(['Arsela Feedback Hub', 'CoProjecta', 'Coordinatra', 'Maida Vale Weekly Brief', 'Costentra', 'WiraSafe', 'Haqsatara']);
+    const byName = Object.fromEntries(r.json.apps.map((a: any) => [a.name, a]));
+    expect(byName['Arsela Feedback Hub'].url).toBe('https://feedback.test/');
+    expect(byName['Arsela Feedback Hub'].featured).toBe(true);
+    expect(byName['CoProjecta'].url).toBe('https://coprojecta.pages.dev/#/login');
+    expect(byName['Coordinatra'].url).toBe('https://coordinatra.pages.dev/');
+    expect(byName['Maida Vale Weekly Brief'].url).toBe('https://maida-vale-weekly-brief.pages.dev/');
+    expect(byName['Costentra'].url).toBe('https://costentra-site.pages.dev/');
+    expect(byName['WiraSafe'].url).toBe('https://whsapp-admin.pages.dev/');
+    // Haqsatara stays visible as a placeholder with no link.
+    expect(byName['Haqsatara'].url).toBeNull();
+    expect(byName['Haqsatara'].pending_note).toBe('Link to be confirmed');
+    // No install options until an admin adds and verifies one (including CoProjecta).
+    for (const a of r.json.apps.slice(0, 7)) expect(a.install_options).toEqual([]);
+    for (const a of r.json.apps.slice(0, 7)) expect(a.logo_url).toMatch(/^\/(icons|brand)\//);
+  });
+
+  it('exposes the configurable feedback URL and changes with configuration', async () => {
+    expect((await api(null, 'GET', '/api/config')).json.feedback_url).toBe('https://feedback.test/');
+    envPatch.FEEDBACK_HUB_URL = 'https://feedback.arselaresources.example/';
+    expect((await api(null, 'GET', '/api/config')).json.feedback_url).toBe('https://feedback.arselaresources.example/');
+    const apps = (await api(null, 'GET', '/api/apps')).json.apps;
+    expect(apps.find((a: any) => a.name === 'Arsela Feedback Hub').url).toBe('https://feedback.arselaresources.example/');
+  });
+
+  it('can require sign-in to see the directory', async () => {
+    envPatch.DIRECTORY_ACCESS = 'signed_in';
+    expect((await api(null, 'GET', '/api/apps')).status).toBe(401);
+    const { cookie } = await staffCookie();
+    expect((await api(cookie, 'GET', '/api/apps')).status).toBe(200);
+  });
+
+  it('shows only verified install options, and hides hidden apps', async () => {
+    const { cookie } = await adminCookie();
+    const created = await api(cookie, 'POST', '/api/admin/apps', appBody({
+      install_options: [
+        { platform: 'android', url: 'https://play.google.com/store/apps/details?id=com.example', instructions: '', verified: true },
+        { platform: 'ios', url: 'https://apps.apple.com/app/id123', instructions: '', verified: false },
+      ],
+    }));
+    expect(created.status).toBe(201);
+    let pub = (await api(null, 'GET', '/api/apps')).json.apps.find((a: any) => a.id === created.json.app.id);
+    expect(pub.install_options).toEqual([{ platform: 'android', url: 'https://play.google.com/store/apps/details?id=com.example', instructions: '' }]);
+
+    await api(cookie, 'PATCH', `/api/admin/apps/${created.json.app.id}`, { visible: false });
+    pub = (await api(null, 'GET', '/api/apps')).json.apps.find((a: any) => a.id === created.json.app.id);
+    expect(pub).toBeUndefined();
+  });
+
+  it('serves the page shell with security headers', async () => {
+    const r = await call('/api/config');
+    expect(r.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+    expect(r.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('keeps directory data in the App Hub database, not Feedback Hub', async () => {
+    const t = await env.IDENTITY_DB.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'hub_%'`).all();
+    expect(t.results).toEqual([]);
+  });
+});
