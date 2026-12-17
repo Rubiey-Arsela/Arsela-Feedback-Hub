@@ -60,7 +60,7 @@ test('an admin adds an app, changes its link, adds install options and hides it'
   await signInToAdmin(page, ADMIN);
   await page.getByRole('button', { name: 'Add app' }).click();
   await page.getByLabel('App name').fill(name);
-  await page.getByLabel('One-line description').fill('Pilot rollout tracker');
+  await page.getByLabel(/^Description/).fill('Pilot rollout tracker');
   await page.getByLabel(/Category/).fill('Operations');
   await page.getByLabel(/Launch URL/).fill('https://pilot.example.test/');
   await page.getByRole('button', { name: 'Add app', exact: true }).last().click();
@@ -167,4 +167,59 @@ test('an admin sets which companies can open an app, and allows one person', asy
   await wira.getByRole('combobox', { name: 'Access to WiraSafe' }).selectOption('default');
   await expect(wira).toContainText('Cannot open');
   await expect(page.getByText('No one yet.')).toBeVisible();
+});
+
+test('Sign in with Arsela: one sign-in, then apps open without asking again; no access means no code', async ({ page, browser }) => {
+  const CALLBACK = 'https://coprojecta.example/auth/callback';
+  await signInToAdmin(page, ADMIN);
+  await page.getByRole('button', { name: 'Edit CoProjecta' }).click();
+  const box = page.locator('section.sign-in-box');
+  await expect(box.getByLabel(/Sign-in return addresses/)).toBeVisible();
+  if (await box.getByRole('button', { name: 'Turn off' }).isVisible()) {
+    // Left on by an earlier device run that stopped part-way.
+    page.once('dialog', (d) => d.accept());
+    await box.getByRole('button', { name: 'Turn off' }).click();
+    await expect(box.locator('.alert-ok')).toHaveText('Sign in with Arsela is off for this app.');
+  }
+  await box.getByLabel(/Sign-in return addresses/).fill(CALLBACK);
+  await box.getByRole('checkbox', { name: /has its own server/ }).uncheck();
+  await box.getByRole('button', { name: 'Turn on Sign in with Arsela' }).click();
+  await expect(box.locator('.alert-ok')).toHaveText('Sign in with Arsela is on for CoProjecta.');
+  const clientId = (await box.locator('dt:text-is("Client ID") + dd').textContent())!.trim();
+
+  const verifier = 'v'.repeat(50);
+  const digest = await page.evaluate(async (v) => {
+    const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+    return btoa(String.fromCharCode(...d)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }, verifier);
+  const authorize = `/oauth/authorize?${new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: CALLBACK, scope: 'openid email', state: 's1', code_challenge: digest, code_challenge_method: 'S256' })}`;
+
+  // Someone without access: signs in, then sees the no-access page, and CoProjecta gets no code.
+  const staffCtx = await browser.newContext({ baseURL: new URL(page.url()).origin });
+  const sp = await staffCtx.newPage();
+  await sp.goto(new URL(authorize, page.url()).toString());
+  await expect(sp.getByRole('heading', { name: 'Sign in with Arsela' })).toBeVisible();
+  await sp.getByLabel('Email address').fill(STAFF.email);
+  await sp.getByLabel('Password', { exact: true }).fill(STAFF.password);
+  await sp.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(sp.getByRole('heading', { name: 'You don’t have access to CoProjecta' })).toBeVisible();
+  await staffCtx.close();
+
+  // The admin is already signed in to the App Hub: CoProjecta gets a code straight away, with no sign-in page.
+  // (Playwright cannot stub a redirect target, so catch the request to CoProjecta instead; the stub host does not exist.)
+  const [toApp] = await Promise.all([page.waitForRequest((r) => r.url().startsWith(CALLBACK)), page.goto(authorize).catch(() => null)]);
+  const landed = toApp.url();
+  const code = new URL(landed).searchParams.get('code')!;
+  expect(new URL(landed).searchParams.get('state')).toBe('s1');
+  const t = await page.request.post('/oauth/token', { form: { grant_type: 'authorization_code', code, redirect_uri: CALLBACK, client_id: clientId, code_verifier: verifier } });
+  expect(t.status()).toBe(200);
+  const claims = JSON.parse(Buffer.from((await t.json()).id_token.split('.')[1], 'base64url').toString());
+  expect(claims).toMatchObject({ email: ADMIN.email, aud: clientId });
+
+  // Clean up for the next device run.
+  await page.goto('/admin');
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Edit CoProjecta' }).click();
+  await page.locator('section.sign-in-box').getByRole('button', { name: 'Turn off' }).click();
+  await expect(page.locator('section.sign-in-box .alert-ok')).toHaveText('Sign in with Arsela is off for this app.');
 });

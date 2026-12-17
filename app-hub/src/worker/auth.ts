@@ -15,12 +15,12 @@ import { HttpError, normEmail, nowIso, randomToken, sha256Hex } from './util';
  *   and a password change there ends App Hub sessions.
  */
 const COOKIE = 'ah_session';
-const isHttps = (c: Context) => new URL(c.req.url).protocol === 'https:';
-const cookieName = (c: Context) => (isHttps(c) ? `__Host-${COOKIE}` : COOKIE);
+export const isHttps = (c: Context) => new URL(c.req.url).protocol === 'https:';
+export const cookieName = (c: Context) => (isHttps(c) ? `__Host-${COOKIE}` : COOKIE);
 
 const credTag = async (hash: string | null) => (hash ? (await sha256Hex(hash)).slice(0, 24) : '');
 
-const USER_COLUMNS = 'id, email, display_name, is_admin, status, password_hash, must_change_password';
+export const USER_COLUMNS = 'id, email, display_name, is_admin, status, password_hash, must_change_password';
 
 export async function readSession(c: Context<AppEnv>): Promise<SessionUser | null> {
   const token = getCookie(c, cookieName(c));

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Admin } from './admin';
 import { request, type Config } from './api';
 import { Directory } from './directory';
+import { ContinueSignIn, NoAccess } from './handoff';
 
 function App() {
   const [config, setConfig] = useState<Config | null>(null);
@@ -31,7 +32,16 @@ function App() {
       </div>
     );
   if (!config) return <p class="loading muted">Loading…</p>;
-  const isAdmin = location.pathname.replace(/\/+$/, '') === '/admin';
+  const path = location.pathname.replace(/\/+$/, '');
+  if (path === '/signin') {
+    document.title = 'Sign in with Arsela';
+    return <ContinueSignIn config={config} onAuthChange={load} />;
+  }
+  if (path === '/no-access') {
+    document.title = 'No access · Arsela App Hub';
+    return <NoAccess config={config} onAuthChange={load} />;
+  }
+  const isAdmin = path === '/admin';
   document.title = isAdmin ? 'Manage apps · Arsela App Hub' : 'Arsela App Hub';
   return isAdmin ? <Admin config={config} onAuthChange={load} /> : <Directory config={config} onAuthChange={load} />;
 }

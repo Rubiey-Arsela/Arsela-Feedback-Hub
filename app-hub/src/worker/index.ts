@@ -3,6 +3,7 @@ import { csrfGuard, loadUser, securityHeaders, type AppEnv } from './app';
 import { authRoutes } from './auth';
 import { EMBEDDED_ASSETS } from './embedded-assets';
 import type { Env } from './env';
+import { oidcRoutes, wellKnownRoutes } from './oidc';
 import { adminRoutes, logoRoutes, publicRoutes } from './routes';
 import { HttpError } from './util';
 
@@ -11,10 +12,11 @@ export const app = new Hono<AppEnv>();
 app.use('*', securityHeaders);
 app.use('*', async (c, next) => {
   await next();
-  if (c.req.path.startsWith('/api/') || c.req.path.startsWith('/auth/')) c.header('cache-control', 'no-store');
+  if (c.req.path.startsWith('/api/') || c.req.path.startsWith('/auth/') || c.req.path.startsWith('/oauth/')) c.header('cache-control', 'no-store');
 });
 
 app.onError((err, c) => {
+  if (err instanceof HttpError && c.req.path.startsWith('/oauth/') && err.code === 'not_configured') return c.json({ error: 'temporarily_unavailable', error_description: err.message }, 503);
   if (err instanceof HttpError) return c.json({ error: err.message, code: err.code }, err.status as 400);
   console.error('unhandled', err);
   return c.json({ error: 'Something went wrong. Please try again.', code: 'server_error' }, 500);
@@ -22,6 +24,9 @@ app.onError((err, c) => {
 
 app.route('/auth', authRoutes);
 app.route('/logos', logoRoutes);
+// "Sign in with Arsela" (OpenID Connect provider for the listed apps).
+app.route('/.well-known', wellKnownRoutes);
+app.route('/oauth', oidcRoutes);
 
 const api = new Hono<AppEnv>();
 api.use('*', csrfGuard, loadUser);

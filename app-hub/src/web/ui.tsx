@@ -22,7 +22,7 @@ export function AppIcon({ name, src, size = 56 }: { name: string; src: string | 
 }
 
 /** The App Hub mark plus its name, used on the sign-in screen. */
-function HubMark() {
+export function HubMark() {
   return (
     <a class="hub-mark" href="/">
       <img src="/icons/app-hub.svg" alt="" width={40} height={40} />
@@ -55,13 +55,17 @@ const COPY = {
     title: 'Sign in to your apps',
     sub: 'Use your company email to open every Arsela app you have access to, on your laptop or phone.',
   },
+  continue: {
+    title: 'Sign in with Arsela',
+    sub: 'Sign in once with your company email and you’ll go straight on to the app you were opening. Other connected apps won’t ask again.',
+  },
 };
 
 /**
  * Full-screen sign-in with the user's Arsela Feedback Hub email and password.
  * Same split layout as the Feedback Hub sign-in, so the suite feels consistent.
  */
-export function SignInScreen({ mode, feedbackUrl, onSignedIn }: { mode: 'admin' | 'directory'; feedbackUrl: string | null; onSignedIn: () => void }) {
+export function SignInScreen({ mode, feedbackUrl, onSignedIn }: { mode: 'admin' | 'directory' | 'continue'; feedbackUrl: string | null; onSignedIn: () => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);

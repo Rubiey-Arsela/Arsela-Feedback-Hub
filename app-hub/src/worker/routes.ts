@@ -1,8 +1,9 @@
 import type { Context } from 'hono';
 import { requireAdmin, newRouter, type AppEnv } from './app';
+import { validRedirectUri } from './oidc';
 import { adminApp, appInput, feedbackUrl, loadApps, logoUrl, publicApp, type AppInput, type AppRow } from './apps';
 import { accessFor, decide, domainOf, sessionWho } from './access';
-import { HttpError, normEmail, nowIso, sha256Hex } from './util';
+import { HttpError, normEmail, nowIso, randomToken, sha256Hex } from './util';
 
 // ----- Staff directory -----
 
@@ -247,6 +248,100 @@ adminRoutes.get('/overrides', async (c) => {
     `SELECT u.email, u.effect, u.set_by, u.set_at, a.id AS app_id, a.name AS app FROM hub_user_access u JOIN hub_apps a ON a.id = u.app_id ORDER BY u.email, a.sort_order`,
   ).all();
   return c.json({ overrides: rows.results ?? [] });
+});
+
+// ----- "Sign in with Arsela" clients (one per app) -----
+
+function clientView(row: { client_id: string; redirect_uris: string; post_logout_redirect_uris: string; secret_hash: string | null; created_at: string; updated_at: string }) {
+  return {
+    client_id: row.client_id,
+    redirect_uris: JSON.parse(row.redirect_uris) as string[],
+    post_logout_redirect_uris: JSON.parse(row.post_logout_redirect_uris) as string[],
+    has_secret: !!row.secret_hash,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+async function readClient(c: Context<AppEnv>, appId: number) {
+  const row = await c.env.HUB_DB.prepare('SELECT * FROM hub_oauth_clients WHERE app_id = ?').bind(appId).first<Parameters<typeof clientView>[0]>();
+  return row ? clientView(row) : null;
+}
+
+function uriList(v: unknown, label: string, required: boolean) {
+  const list = Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean) : [];
+  if (required && !list.length) throw new HttpError(400, `Add at least one ${label}.`, 'validation');
+  if (list.length > 10) throw new HttpError(400, `Add at most 10 ${label}es.`, 'validation');
+  const bad = list.find((u) => !validRedirectUri(u));
+  if (bad) throw new HttpError(400, `${bad} is not a valid ${label}: use a full https:// address with no # part.`, 'validation');
+  return [...new Set(list)];
+}
+
+const slug = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 30) || 'app';
+
+adminRoutes.get('/apps/:id/sign-in', async (c) => {
+  const app = await getApp(c, Number(c.req.param('id')));
+  return c.json({ client: await readClient(c, app.id), issuer: new URL(c.req.url).origin });
+});
+
+/** Turns on or updates Sign in with Arsela for an app. A new secret is shown only in this response. */
+adminRoutes.put('/apps/:id/sign-in', async (c) => {
+  const app = await getApp(c, Number(c.req.param('id')));
+  const body = (await c.req.json().catch(() => ({}))) as { redirect_uris?: unknown; post_logout_redirect_uris?: unknown; with_secret?: unknown };
+  const redirects = uriList(body.redirect_uris, 'sign-in return address', true);
+  const logouts = uriList(body.post_logout_redirect_uris, 'sign-out return address', false);
+  const withSecret = body.with_secret !== false;
+  const existing = await c.env.HUB_DB.prepare('SELECT client_id, secret_hash FROM hub_oauth_clients WHERE app_id = ?').bind(app.id).first<{ client_id: string; secret_hash: string | null }>();
+  let secret: string | null = null;
+  let secretHash = existing?.secret_hash ?? null;
+  if (withSecret && !secretHash) {
+    secret = `ahs_${randomToken(32)}`;
+    secretHash = await sha256Hex(secret);
+  }
+  if (!withSecret) secretHash = null;
+  const now = nowIso();
+  if (existing) {
+    await c.env.HUB_DB.prepare('UPDATE hub_oauth_clients SET redirect_uris = ?, post_logout_redirect_uris = ?, secret_hash = ?, updated_at = ? WHERE app_id = ?')
+      .bind(JSON.stringify(redirects), JSON.stringify(logouts), secretHash, now, app.id)
+      .run();
+  } else {
+    await c.env.HUB_DB.prepare(
+      'INSERT INTO hub_oauth_clients (client_id, app_id, redirect_uris, post_logout_redirect_uris, secret_hash, created_at, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    )
+      .bind(`${slug(app.name)}-${randomToken(6).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 6) || 'x'}`, app.id, JSON.stringify(redirects), JSON.stringify(logouts), secretHash, now, c.var.user!.email, now)
+      .run();
+  }
+  await audit(c, existing ? 'sign_in.update' : 'sign_in.enable', { app: app.name, redirect_uris: redirects, with_secret: withSecret });
+  return c.json({ client: await readClient(c, app.id), secret, issuer: new URL(c.req.url).origin }, existing ? 200 : 201);
+});
+
+adminRoutes.post('/apps/:id/sign-in/secret', async (c) => {
+  const app = await getApp(c, Number(c.req.param('id')));
+  const client = await readClient(c, app.id);
+  if (!client) throw new HttpError(404, 'Sign in with Arsela is not on for this app.', 'not_found');
+  const secret = `ahs_${randomToken(32)}`;
+  await c.env.HUB_DB.prepare('UPDATE hub_oauth_clients SET secret_hash = ?, updated_at = ? WHERE app_id = ?').bind(await sha256Hex(secret), nowIso(), app.id).run();
+  await audit(c, 'sign_in.new_secret', { app: app.name });
+  return c.json({ client: await readClient(c, app.id), secret });
+});
+
+adminRoutes.delete('/apps/:id/sign-in', async (c) => {
+  const app = await getApp(c, Number(c.req.param('id')));
+  const client = await readClient(c, app.id);
+  if (client) {
+    await c.env.HUB_DB.batch([
+      c.env.HUB_DB.prepare('DELETE FROM hub_oauth_codes WHERE client_id = ?').bind(client.client_id),
+      c.env.HUB_DB.prepare('DELETE FROM hub_oauth_tokens WHERE client_id = ?').bind(client.client_id),
+      c.env.HUB_DB.prepare('DELETE FROM hub_oauth_clients WHERE app_id = ?').bind(app.id),
+    ]);
+    await audit(c, 'sign_in.disable', { app: app.name });
+  }
+  return c.json({ ok: true });
 });
 
 // ----- Uploaded logos (served from the App Hub's own database) -----

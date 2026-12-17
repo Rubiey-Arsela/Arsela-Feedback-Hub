@@ -116,7 +116,7 @@ test('search filters by name, description and shows an empty state', async ({ pa
   await expect(card(page, 'Coordinatra')).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('1 app matches your search');
 
-  await search.fill('EXPENSE');
+  await search.fill('RECEIPTS');
   await expect(page.locator('li.card')).toHaveCount(1);
   await expect(card(page, 'Costentra')).toBeVisible();
 
@@ -133,6 +133,7 @@ test('search filters by name, description and shows an empty state', async ({ pa
 test('tapping a card opens the app in a new tab', async ({ page, context }) => {
   await context.route('https://coordinatra.pages.dev/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>Coordinatra stub</title>' }));
   // Tap the description text, not the link: the whole card is the target.
+  await card(page, 'Coordinatra').scrollIntoViewIfNeeded();
   const box = (await card(page, 'Coordinatra').locator('.card-desc').boundingBox())!;
   const [popup] = await Promise.all([context.waitForEvent('page'), page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)]);
   await popup.waitForLoadState();

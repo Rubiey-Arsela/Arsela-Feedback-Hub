@@ -68,7 +68,7 @@ export const installOptionInput = z
 export const appInput = z
   .object({
     name: text(60).min(1, 'Enter the app name.'),
-    description: text(120),
+    description: text(200),
     category: text(30),
     link_source: z.enum(['custom', 'feedback_hub']),
     launch_url: url,

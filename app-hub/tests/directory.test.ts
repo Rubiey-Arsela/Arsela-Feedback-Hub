@@ -21,7 +21,7 @@ describe('staff directory', () => {
     expect(byName['Maida Vale Weekly Brief'].url).toBe('https://maida-vale-weekly-brief.pages.dev/');
     expect(byName['Costentra'].url).toBe('https://costentra-site.pages.dev/');
     expect(byName['WiraSafe'].url).toBe('https://whsapp-admin.pages.dev/');
-    expect(byName['Beacon by Arsela']).toMatchObject({ url: 'https://beacon-arsela.pages.dev/', description: 'Budgeting and invoicing', logo_url: '/icons/beacon.png' });
+    expect(byName['Beacon by Arsela']).toMatchObject({ url: 'https://beacon-arsela.pages.dev/', description: 'Budgets, planning and invoicing, with expense approvals, cash flow and financial reports.', category: 'Finance', logo_url: '/icons/beacon.png' });
     // Haqsatara stays visible as a placeholder with no link.
     expect(byName['Haqsatara'].url).toBeNull();
     expect(byName['Haqsatara'].pending_note).toBe('Link to be confirmed');

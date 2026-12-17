@@ -8,6 +8,8 @@ export interface Env {
   FEEDBACK_HUB_URL: string;
   DIRECTORY_ACCESS: 'open' | 'signed_in';
   SESSION_TTL_HOURS: string;
+  /** Private RSA key (JWK JSON) that signs "Sign in with Arsela" ID tokens. Secret; required in production. */
+  OIDC_PRIVATE_JWK?: string;
 }
 
 /** The Feedback Hub account fields the App Hub relies on. */
