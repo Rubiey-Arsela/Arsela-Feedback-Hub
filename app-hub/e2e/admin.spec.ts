@@ -9,6 +9,15 @@ async function signIn(page: Page, who: { email: string; password: string }) {
   await page.getByLabel('Email address').fill(who.email);
   await page.getByLabel('Password', { exact: true }).fill(who.password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  // Signing in lands on the app directory.
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator('li.card').first()).toBeVisible();
+}
+
+async function signInToAdmin(page: Page, who: { email: string; password: string }) {
+  await signIn(page, who);
+  await page.getByRole('link', { name: 'Manage apps' }).click();
+  await expect(page).toHaveURL(/\/admin$/);
 }
 
 const row = (page: Page, name: string) => page.locator(`li.admin-row[data-app="${name}"]`);
@@ -16,6 +25,8 @@ const card = (page: Page, name: string) => page.locator(`li.card[data-app="${nam
 
 test('non-admin staff cannot edit the directory', async ({ page }) => {
   await signIn(page, STAFF);
+  await expect(page.getByRole('link', { name: 'Manage apps' })).toHaveCount(0);
+  await page.goto('/admin');
   await expect(page.getByRole('alert')).toContainText('does not have admin access');
   await expect(page.getByRole('button', { name: 'Add app' })).toHaveCount(0);
   // The server refuses too, whatever the page shows.
@@ -37,13 +48,16 @@ test('signed-out visitors are asked to sign in, and the server refuses them', as
 });
 
 test('staff still on their starting password are sent to Feedback Hub first', async ({ page }) => {
-  await signIn(page, { email: 'newstarter@example.test', password: 'whatever-they-try' });
+  await page.goto('/admin');
+  await page.getByLabel('Email address').fill('newstarter@example.test');
+  await page.getByLabel('Password', { exact: true }).fill('whatever-they-try');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Feedback Hub');
 });
 
 test('an admin adds an app, changes its link, adds install options and hides it', async ({ page }, info) => {
   const name = `Pilot ${info.project.name}`;
-  await signIn(page, ADMIN);
+  await signInToAdmin(page, ADMIN);
   await page.getByRole('button', { name: 'Add app' }).click();
   await page.getByLabel('App name').fill(name);
   await page.getByLabel('One-line description').fill('Pilot rollout tracker');
@@ -100,7 +114,7 @@ test('an admin adds an app, changes its link, adds install options and hides it'
 });
 
 test('an admin reorders apps and the directory follows', async ({ page }) => {
-  await signIn(page, ADMIN);
+  await signInToAdmin(page, ADMIN);
   await row(page, 'CoProjecta').getByRole('button', { name: 'Move CoProjecta up' }).click();
   await expect(page.getByRole('status')).toHaveText(/CoProjecta moved to position 1/);
   await expect(page.getByRole('button', { name: 'Move CoProjecta down' })).toBeFocused();

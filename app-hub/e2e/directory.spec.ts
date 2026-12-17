@@ -8,6 +8,7 @@ const SOW_APPS: [name: string, url: string | null][] = [
   ['Maida Vale Weekly Brief', 'https://maida-vale-weekly-brief.pages.dev/'],
   ['Costentra', 'https://costentra-site.pages.dev/'],
   ['WiraSafe', 'https://whsapp-admin.pages.dev/'],
+  ['Beacon by Arsela', 'https://beacon-arsela.pages.dev/'],
   ['Haqsatara', null],
 ];
 
@@ -49,7 +50,7 @@ test('every SOW app is listed with its own icon, description and link', async ({
     await expect(c.getByRole('button', { name: /Install options/ })).toHaveCount(0);
   }
   const icons = await page.locator('li.card .app-icon').evaluateAll((els) => els.map((e) => (e as HTMLImageElement).src));
-  expect(new Set(icons.slice(0, 7)).size).toBe(7);
+  expect(new Set(icons.slice(0, SOW_APPS.length)).size).toBe(SOW_APPS.length);
 });
 
 test('three columns on a laptop, one column on a phone', async ({ page }, info) => {

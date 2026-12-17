@@ -12,6 +12,7 @@ export const BUILTIN_ICONS: Record<string, string> = {
   'weekly-brief': '/icons/weekly-brief.svg',
   costentra: '/icons/costentra.png',
   wirasafe: '/icons/wirasafe.svg',
+  beacon: '/icons/beacon.png',
   haqsatara: '/icons/haqsatara.svg',
 };
 

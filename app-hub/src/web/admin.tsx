@@ -12,6 +12,7 @@ const ICONS: { key: string; label: string; src: string }[] = [
   { key: 'weekly-brief', label: 'Maida Vale Weekly Brief (temporary)', src: '/icons/weekly-brief.svg' },
   { key: 'costentra', label: 'Costentra (logo from its site)', src: '/icons/costentra.png' },
   { key: 'wirasafe', label: 'WiraSafe (temporary)', src: '/icons/wirasafe.svg' },
+  { key: 'beacon', label: 'Beacon by Arsela (logo from its site)', src: '/icons/beacon.png' },
   { key: 'haqsatara', label: 'Haqsatara (temporary)', src: '/icons/haqsatara.svg' },
 ];
 
@@ -411,7 +412,8 @@ export function Admin({ config, onAuthChange }: { config: Config; onAuthChange: 
     await request('POST', '/auth/logout').catch(() => undefined);
     onAuthChange();
   };
-  if (!config.user) return <SignInScreen mode="admin" feedbackUrl={config.feedback_url} onSignedIn={onAuthChange} />;
+  // After signing in, go to the app directory (easiest place to open apps); admins reach this page via "Manage apps".
+  if (!config.user) return <SignInScreen mode="admin" feedbackUrl={config.feedback_url} onSignedIn={() => location.assign('/')} />;
   return (
     <div class="page page-admin">
       <div class="panel">

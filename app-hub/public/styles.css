@@ -193,9 +193,9 @@ fieldset.box legend { font-weight: 800; color: var(--ink); padding: 0 .4rem; fon
 .auth-eyebrow { position: relative; font-size: .78rem; letter-spacing: .16em; text-transform: uppercase; font-weight: 700; color: #b8c9dc; display: flex; align-items: center; gap: .55rem; }
 .auth-eyebrow .dot { width: 8px; height: 8px; border-radius: 50%; background: #2ec4b6; box-shadow: 0 0 0 4px rgba(46, 196, 182, .2); }
 .auth-hero { position: relative; margin: auto 0; max-width: 560px; }
-.auth-tiles { display: grid; grid-template-columns: repeat(3, 76px); gap: 14px; margin-bottom: 2.2rem; }
+.auth-tiles { display: grid; grid-template-columns: repeat(4, 76px); gap: 14px; margin-bottom: 2.2rem; }
 .auth-tile { width: 76px; height: 76px; border-radius: 20px; display: grid; place-items: center; background: rgba(255, 255, 255, .95); box-shadow: 0 10px 24px rgba(3, 12, 28, .35); animation: tile-in .5s ease-out both; }
-.auth-tile:nth-child(2), .auth-tile:nth-child(5) { transform: translateY(-14px); }
+.auth-tile:nth-child(even) { transform: translateY(-14px); }
 .auth-tile img { width: 56px; height: 56px; border-radius: 14px; object-fit: contain; }
 @keyframes tile-in { from { opacity: 0; translate: 0 12px; } to { opacity: 1; translate: 0 0; } }
 .auth-hero h2 { font-size: clamp(2.3rem, 4.2vw, 3.6rem); line-height: 1.05; margin: 0 0 1.1rem; color: #fff; letter-spacing: -.025em; }
