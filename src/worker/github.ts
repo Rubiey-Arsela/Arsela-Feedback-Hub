@@ -27,7 +27,8 @@ function derLen(n: number): number[] {
 }
 
 function pemBody(pem: string): Uint8Array {
-  const b64 = pem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+  // Keep only base64 characters: tolerates squashed lines, stray spaces or characters added when copying.
+  const b64 = pem.replace(/-----[^-]+-----/g, '').replace(/[^A-Za-z0-9+/=]/g, '');
   const bin = atob(b64);
   return Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
 }
@@ -35,12 +36,22 @@ function pemBody(pem: string): Uint8Array {
 /** GitHub issues PKCS#1 ("BEGIN RSA PRIVATE KEY") keys; WebCrypto needs PKCS#8. Wrap if required. */
 export function pemToPkcs8(pem: string): Uint8Array<ArrayBuffer> {
   const der = pemBody(pem.replace(/\\n/g, '\n'));
-  if (!pem.includes('BEGIN RSA PRIVATE KEY')) return new Uint8Array(der);
+  // Decide by the key's own structure, not its header line (which may have been lost when pasting):
+  // PKCS#8 has SEQUENCE { INTEGER 0, SEQUENCE algorithm … }; PKCS#1 has SEQUENCE { INTEGER 0, INTEGER modulus … }.
+  if (!isPkcs1(der)) return new Uint8Array(der);
   const algId = [0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00];
   const version = [0x02, 0x01, 0x00];
   const octet = [0x04, ...derLen(der.length), ...der];
   const inner = [...version, ...algId, ...octet];
   return new Uint8Array([0x30, ...derLen(inner.length), ...inner]);
+}
+
+function isPkcs1(der: Uint8Array): boolean {
+  if (der[0] !== 0x30) return false;
+  let i = 1;
+  i += der[i] & 0x80 ? 1 + (der[i] & 0x7f) : 1; // skip the outer length
+  if (der[i] !== 0x02 || der[i + 1] !== 0x01 || der[i + 2] !== 0x00) return false; // version 0
+  return der[i + 3] === 0x02;
 }
 
 let keyCache: { pem: string; key: CryptoKey } | null = null;
@@ -49,7 +60,16 @@ async function appJwt(env: Env): Promise<string> {
   if (!githubConfigured(env)) throw new HttpError(503, 'The GitHub App is not configured (GITHUB_APP_ID / GITHUB_APP_PRIVATE_KEY).', 'github_not_configured');
   const pem = env.GITHUB_APP_PRIVATE_KEY!;
   if (!keyCache || keyCache.pem !== pem) {
-    const key = await crypto.subtle.importKey('pkcs8', pemToPkcs8(pem), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+    let key: CryptoKey;
+    try {
+      key = await crypto.subtle.importKey('pkcs8', pemToPkcs8(pem), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+    } catch {
+      throw new HttpError(
+        503,
+        'The GitHub private key saved in Cloudflare (GITHUB_APP_PRIVATE_KEY) is not a valid key. Generate a new private key on the GitHub App page and paste the whole .pem file again.',
+        'github_bad_key',
+      );
+    }
     keyCache = { pem, key };
   }
   const now = Math.floor(Date.now() / 1000);
