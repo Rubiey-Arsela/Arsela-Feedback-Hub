@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { api, call, ids, inviteUser, KEITH, RUBIEY, signInAs, TestNet, uniq } from './helpers';
+import { api, call, ids, inviteUser, jobs, KEITH, RUBIEY, signInAs, TestNet, uniq } from './helpers';
 
 const net = new TestNet();
 let admin: string;
@@ -306,5 +306,21 @@ describe('AC4 screenshots and isolation', () => {
     expect((await upload(admin, r.json.ref, PNG)).status).toBe(201);
     expect((await upload(admin, r.json.ref, PNG)).status).toBe(409);
     await api(admin, 'PUT', '/admin/settings', { max_screenshots: 10 });
+  });
+});
+
+describe('new-ticket notifications (FH-00121 regression)', () => {
+  it('each configured admin gets exactly one new-ticket event, even before their first sign-in; the owner is not duplicated', async () => {
+    // Put both launch admins back to "invited, never signed in", as on a fresh staging site.
+    await env.DB.prepare(`UPDATE users SET status = 'invited', idp_issuer = NULL, idp_subject = NULL WHERE email IN (?, ?)`).bind(RUBIEY, KEITH).run();
+    const t = await team('Costentra', ['Maida Vale']); // Costentra's primary owner is Keith
+    const r = await api(t.reporter, 'POST', '/issues', { company_id: co['Maida Vale'], application_id: ap['Costentra'], type: 'bug', title: 'Staging QA', description: 'x' });
+    expect(r.status).toBe(201);
+    const created = await jobs(`event = 'created' AND issue_id = (SELECT id FROM issues WHERE ref = ?)`, r.json.ref);
+    const emails = created.map((j) => j.recipient_email.toLowerCase());
+    expect(emails.filter((e) => e === RUBIEY)).toHaveLength(1);
+    expect(emails.filter((e) => e === KEITH)).toHaveLength(1);
+    expect(new Set(emails).size).toBe(emails.length);
+    expect(emails).not.toContain(t.emails.reporterEmail);
   });
 });

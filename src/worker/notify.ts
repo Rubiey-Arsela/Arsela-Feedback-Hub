@@ -43,13 +43,18 @@ function footer(env: Env, ref: string) {
 }
 
 const verifiedActive = (u: Pick<UserRow, 'status' | 'idp_subject'> | null | undefined) => !!u && u.status === 'active' && !!u.idp_subject;
+/**
+ * Admins and app owners are set by an admin (or seeded), so their addresses are trusted even before their
+ * first sign-in. Notify them unless deactivated. Reporter-supplied addresses still need verification.
+ */
+const configuredRecipient = (u: Pick<UserRow, 'status'> | null | undefined) => !!u && u.status !== 'deactivated';
 
 /** New ticket: both launch admins (and any other admin), plus the routed owner if different. One email per recipient. */
 export async function newIssueJobs(env: Env, issue: Pick<IssueRow, 'id' | 'ref' | 'title' | 'type'> & { appName: string; companyName: string }, routedOwner: UserRow | null): Promise<Job[]> {
-  const admins = (await env.DB.prepare(`SELECT * FROM users WHERE is_admin = 1 AND status = 'active' AND idp_subject IS NOT NULL`).all<UserRow>()).results;
+  const admins = (await env.DB.prepare(`SELECT * FROM users WHERE is_admin = 1 AND status <> 'deactivated'`).all<UserRow>()).results;
   const recipients = new Map<string, string>();
   for (const a of admins) recipients.set(a.email.toLowerCase(), 'admin');
-  if (routedOwner && verifiedActive(routedOwner)) recipients.set(routedOwner.email.toLowerCase(), recipients.has(routedOwner.email.toLowerCase()) ? 'admin+owner' : 'owner');
+  if (routedOwner && configuredRecipient(routedOwner)) recipients.set(routedOwner.email.toLowerCase(), recipients.has(routedOwner.email.toLowerCase()) ? 'admin+owner' : 'owner');
   const kind = issue.type === 'bug' ? 'Bug' : 'Feature request';
   return [...recipients.keys()].map((email) => ({
     dedupe_key: `issue:${issue.id}:created:${email}`,
@@ -62,7 +67,7 @@ export async function newIssueJobs(env: Env, issue: Pick<IssueRow, 'id' | 'ref' 
 }
 
 export async function handoffJobs(env: Env, issue: IssueRow, secondary: UserRow, eventId: string): Promise<Job[]> {
-  if (!verifiedActive(secondary)) return [];
+  if (!configuredRecipient(secondary)) return [];
   return [
     {
       dedupe_key: `issue:${issue.id}:handoff:${eventId}:${secondary.email.toLowerCase()}`,
