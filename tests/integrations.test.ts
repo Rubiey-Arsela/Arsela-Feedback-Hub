@@ -182,6 +182,8 @@ describe('AC6 GitHub integration', () => {
         if (!ok || claims.iss !== '12345') return new Response('{"message":"Bad credentials"}', { status: 401 });
         return Response.json({ id: 77 });
       }
+      // Like real GitHub: a repository the app is not installed on (or that does not exist) is 404.
+      if (/^\/repos\/[^/]+\/[^/]+\/installation$/.test(u.pathname)) return new Response('{"message":"Not Found"}', { status: 404 });
       if (u.pathname === '/app/installations/77/access_tokens') return Response.json({ token: 'ghs_install_token', expires_at: new Date(Date.now() + 3600_000).toISOString() });
       if (auth !== 'Bearer ghs_install_token') return new Response('{"message":"Bad credentials"}', { status: 401 });
       if (u.pathname === '/repos/arsela/coprojecta' && req.method === 'GET') return Response.json({ full_name: 'arsela/coprojecta', has_issues: true });
