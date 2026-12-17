@@ -324,3 +324,47 @@ describe('new-ticket notifications (FH-00121 regression)', () => {
     expect(emails).not.toContain(t.emails.reporterEmail);
   });
 });
+
+describe('submitters edit and delete their own tickets', () => {
+  it('the submitter edits and deletes (archives) their own ticket; others cannot; an admin can restore it', async () => {
+    const t = await team('Coordinatra', ['Maida Vale']);
+    const r = await api(t.reporter, 'POST', '/issues', { company_id: co['Maida Vale'], application_id: ap['Coordinatra'], type: 'bug', title: 'Typo ttle', description: 'First draft', steps: '1. open' });
+    const ref = r.json.ref;
+    const d0 = await api(t.reporter, 'GET', `/issues/${ref}`);
+    expect(d0.json.is_own).toBe(true);
+    expect(d0.json.permissions).toMatchObject({ edit: true, archive: true, restore: false });
+
+    // Someone else in scope who did not submit it cannot edit or delete it.
+    const other = await api(t.viewer, 'GET', `/issues/${ref}`);
+    expect(other.json.permissions).toMatchObject({ edit: false, archive: false });
+    expect((await api(t.viewer, 'PATCH', `/issues/${ref}/content`, { title: 'Hijacked' })).status).toBe(403);
+    expect((await api(t.dev, 'POST', `/issues/${ref}/archive`, {})).status).toBe(403);
+
+    // Edit: switching to a feature clears the bug-only fields; each change is in history.
+    expect((await api(t.reporter, 'PATCH', `/issues/${ref}/content`, { title: 'Typo title', description: 'Better description', type: 'feature', benefit: 'Saves time' })).status).toBe(200);
+    expect((await api(t.reporter, 'PATCH', `/issues/${ref}/content`, { title: 'x' })).status).toBe(400);
+    const d1 = await api(t.reporter, 'GET', `/issues/${ref}`);
+    expect(d1.json.issue).toMatchObject({ title: 'Typo title', description: 'Better description', type: 'feature', benefit: 'Saves time', steps: '' });
+    const fields = d1.json.history.map((h: { field: string }) => h.field);
+    expect(fields).toEqual(expect.arrayContaining(['edit:title', 'edit:description', 'edit:type', 'edit:steps', 'edit:benefit']));
+
+    // Delete: no reason needed for your own ticket; it leaves the queue for non-admins.
+    expect((await api(t.reporter, 'POST', `/issues/${ref}/archive`, {})).status).toBe(200);
+    expect((await api(t.reporter, 'GET', `/issues/${ref}`)).status).toBe(404);
+    const list = await api(t.reporter, 'GET', '/issues?q=Typo%20title');
+    expect(list.json.items.map((x: { ref: string }) => x.ref)).not.toContain(ref);
+
+    // An admin still sees it and can restore it.
+    const admin = await signInAs(net, RUBIEY);
+    const da = await api(admin, 'GET', `/issues/${ref}`);
+    expect(da.json.issue.archive_reason).toBe('Deleted by the person who submitted it');
+    expect(da.json.permissions).toMatchObject({ restore: true, edit: false });
+    expect((await api(admin, 'POST', `/issues/${ref}/restore`)).status).toBe(200);
+    expect((await api(t.reporter, 'GET', `/issues/${ref}`)).status).toBe(200);
+
+    // Closed tickets are locked for the submitter.
+    await env.DB.prepare("UPDATE issues SET status = 'closed' WHERE ref = ?").bind(ref).run();
+    expect((await api(t.reporter, 'PATCH', `/issues/${ref}/content`, { title: 'Late change' })).status).toBe(403);
+    expect((await api(t.reporter, 'POST', `/issues/${ref}/archive`, {})).status).toBe(403);
+  });
+});

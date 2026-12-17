@@ -45,11 +45,11 @@
       "preview_urls": false,
       "vars": {
         "ENVIRONMENT": "production",
-        "APP_BASE_URL": "https://arsela-feedback-hub.rubieysuhaimi.workers.dev",
+        "APP_BASE_URL": "https://arsela-feedback-hub.arsela.workers.dev",
         // Review stage: built-in review sign-in with synthetic @example.test accounts (see src/worker/auth/review-idp.ts).
         // To switch to Microsoft 365: set OIDC_ISSUER to https://login.microsoftonline.com/<tenant-id>/v2.0,
         // OIDC_CLIENT_ID to the Entra client ID, REVIEW_SIGNIN to "off", and replace the OIDC_CLIENT_SECRET secret.
-        "OIDC_ISSUER": "https://arsela-feedback-hub.rubieysuhaimi.workers.dev/review-idp",
+        "OIDC_ISSUER": "https://arsela-feedback-hub.arsela.workers.dev/review-idp",
         "OIDC_CLIENT_ID": "feedback-hub-review",
         "OIDC_PROVIDER_LABEL": "review test accounts",
         "OIDC_ALLOWED_TENANT_ID": "",

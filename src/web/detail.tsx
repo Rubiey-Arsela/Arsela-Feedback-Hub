@@ -56,14 +56,14 @@ export function IssuePanel({ me, issueRef, onClose, onChanged }: { me: Me; issue
               {err}
             </div>
           )}
-          {d && <IssueBody me={me} d={d} reload={reload} />}
+          {d && <IssueBody me={me} d={d} reload={reload} onGone={() => (onChanged(), onClose())} />}
         </div>
       </div>
     </>
   );
 }
 
-function IssueBody({ me, d, reload }: { me: Me; d: D; reload: () => void }) {
+function IssueBody({ me, d, reload, onGone }: { me: Me; d: D; reload: () => void; onGone: () => void }) {
   const i = d.issue;
   const p = d.permissions;
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
@@ -109,7 +109,7 @@ function IssueBody({ me, d, reload }: { me: Me; d: D; reload: () => void }) {
         {i.archived_at && <div class="notice notice-warn">Archived: {i.archive_reason}</div>}
       </Section>
 
-      <Actions me={me} d={d} reload={reload} />
+      <Actions me={me} d={d} reload={reload} onGone={onGone} />
 
       <Section title={`Pictures and videos (${d.attachments.length})`}>
         {d.attachments.length > 0 && (
@@ -210,9 +210,12 @@ function describeHistory(h: D): string {
       return `added ${h.new_value}`;
     case 'archived':
       return 'archived this issue';
+    case 'restored':
+      return 'restored this issue';
     case 'github':
       return `linked GitHub issue ${h.new_value}`;
     default:
+      if (String(h.field).startsWith('edit:')) return `edited the ${EDIT_LABEL[h.field.slice(5)] ?? h.field.slice(5)}`;
       return `changed ${h.field}`;
   }
 }
@@ -259,7 +262,7 @@ function useAction(reload: () => void) {
   return { busy, err, run, setErr };
 }
 
-function Actions({ me, d, reload }: { me: Me; d: D; reload: () => void }) {
+function Actions({ me, d, reload, onGone }: { me: Me; d: D; reload: () => void; onGone: () => void }) {
   const i = d.issue;
   const p = d.permissions;
   const ref = i.ref;
@@ -273,7 +276,8 @@ function Actions({ me, d, reload }: { me: Me; d: D; reload: () => void }) {
     if (p.triage || p.nominateTester) api('GET', `/issues/${ref}/people`).then(setPeople).catch(() => setPeople(null));
   }, [ref, p.triage]);
   const post = (body: unknown, ok: string) => a.run(() => api('POST', `/issues/${ref}/transition`, body), ok);
-  const any = p.triage || p.start || p.submitForTesting || p.recordTest || p.close || p.reopen || p.handoff || p.archive;
+  const any = p.triage || p.start || p.submitForTesting || p.recordTest || p.close || p.reopen || p.handoff || p.archive || p.edit || p.restore;
+  const own = d.is_own;
   if (!any) return null;
   void me;
 
@@ -316,9 +320,19 @@ function Actions({ me, d, reload }: { me: Me; d: D; reload: () => void }) {
             Hand off to secondary
           </button>
         )}
+        {p.edit && (
+          <button class="btn" onClick={() => setForm('edit')}>
+            Edit ticket
+          </button>
+        )}
         {p.archive && (
           <button class="btn btn-danger" onClick={() => setForm('archive')}>
-            Archive (entered in error)
+            {own ? 'Delete ticket' : 'Archive (entered in error)'}
+          </button>
+        )}
+        {p.restore && (
+          <button class="btn" disabled={a.busy} onClick={() => a.run(() => api('POST', `/issues/${ref}/restore`), 'Ticket restored')}>
+            Restore ticket
           </button>
         )}
       </div>
@@ -326,7 +340,20 @@ function Actions({ me, d, reload }: { me: Me; d: D; reload: () => void }) {
       {form === 'test' && <TestForm busy={a.busy} onCancel={() => setForm(null)} onSubmit={(b) => post({ action: 'test_result', ...b }, b.result === 'pass' ? 'Test passed' : 'Test failed: returned to In Progress')} />}
       {form === 'close' && <CloseForm status={i.status} busy={a.busy} onCancel={() => setForm(null)} onSubmit={(b) => post({ action: 'close', ...b }, 'Issue closed')} />}
       {form === 'reopen' && <ReasonForm label="Reason for reopening" submit="Reopen issue" busy={a.busy} onCancel={() => setForm(null)} onSubmit={(reason) => post({ action: 'reopen', reason }, 'Issue reopened')} />}
-      {form === 'archive' && <ReasonForm label="Why was this entered in error?" submit="Archive issue" busy={a.busy} onCancel={() => setForm(null)} onSubmit={(reason) => a.run(() => api('POST', `/issues/${ref}/archive`, { reason }), 'Issue archived')} />}
+      {form === 'edit' && <EditForm issue={i} busy={a.busy} onCancel={() => setForm(null)} onSubmit={(b) => a.run(() => api('PATCH', `/issues/${ref}/content`, b), 'Ticket updated')} />}
+      {form === 'archive' &&
+        (own ? (
+          <DeleteConfirm
+            isAdmin={me.user.is_admin}
+            busy={a.busy}
+            onCancel={() => setForm(null)}
+            onConfirm={async () => {
+              if (await a.run(() => api('POST', `/issues/${ref}/archive`, {}), 'Ticket deleted') && !me.user.is_admin) onGone();
+            }}
+          />
+        ) : (
+          <ReasonForm label="Why was this entered in error?" submit="Archive issue" busy={a.busy} onCancel={() => setForm(null)} onSubmit={(reason) => a.run(() => api('POST', `/issues/${ref}/archive`, { reason }), 'Issue archived')} />
+        ))}
     </Section>
   );
 }
@@ -483,6 +510,99 @@ function CloseForm(props: { status: string; busy: boolean; onCancel: () => void;
         </button>
       </div>
     </form>
+  );
+}
+
+const EDIT_LABEL: Record<string, string> = {
+  type: 'type',
+  title: 'title',
+  description: 'description',
+  area: 'affected area',
+  steps: 'steps to reproduce',
+  expected: 'expected result',
+  actual: 'actual result',
+  environment: 'device or environment',
+  benefit: 'benefit',
+};
+
+function EditForm({ issue, busy, onCancel, onSubmit }: { issue: D; busy: boolean; onCancel: () => void; onSubmit: (b: Record<string, string>) => void }) {
+  const [v, setV] = useState<Record<string, string>>({
+    type: issue.type,
+    title: issue.title,
+    description: issue.description,
+    area: issue.area || '',
+    steps: issue.steps || '',
+    expected: issue.expected || '',
+    actual: issue.actual || '',
+    environment: issue.environment || '',
+    benefit: issue.benefit || '',
+  });
+  const set = (k: string) => (e: Event) => setV({ ...v, [k]: (e.target as HTMLInputElement).value });
+  const bug = v.type === 'bug';
+  return (
+    <form class="subform stack" aria-label="Edit ticket" onSubmit={(e) => (e.preventDefault(), onSubmit(v))}>
+      <Field label="Type" required>
+        <select value={v.type} onChange={set('type')}>
+          <option value="bug">Bug</option>
+          <option value="feature">Feature request</option>
+        </select>
+      </Field>
+      <Field label="Title" required>
+        <input value={v.title} onInput={set('title')} maxLength={200} required minLength={3} />
+      </Field>
+      <Field label="Description" required>
+        <textarea value={v.description} onInput={set('description')} maxLength={5000} required />
+      </Field>
+      <Field label="Affected area">
+        <input value={v.area} onInput={set('area')} maxLength={200} />
+      </Field>
+      {bug ? (
+        <>
+          <Field label="Steps to reproduce">
+            <textarea value={v.steps} onInput={set('steps')} maxLength={5000} />
+          </Field>
+          <Field label="Expected result">
+            <textarea value={v.expected} onInput={set('expected')} maxLength={2000} />
+          </Field>
+          <Field label="Actual result">
+            <textarea value={v.actual} onInput={set('actual')} maxLength={2000} />
+          </Field>
+        </>
+      ) : (
+        <Field label="Benefit">
+          <textarea value={v.benefit} onInput={set('benefit')} maxLength={2000} />
+        </Field>
+      )}
+      <Field label="Device, browser or environment">
+        <input value={v.environment} onInput={set('environment')} maxLength={500} />
+      </Field>
+      <div class="row">
+        <button class="btn btn-primary" disabled={busy || v.title.trim().length < 3 || !v.description.trim()}>
+          Save changes
+        </button>
+        <button type="button" class="btn" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function DeleteConfirm({ isAdmin, busy, onCancel, onConfirm }: { isAdmin: boolean; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
+  return (
+    <div class="subform stack" role="alertdialog" aria-label="Delete ticket">
+      <p style={{ margin: 0 }}>
+        Delete this ticket? It will be removed from the queue for everyone.{isAdmin ? ' You can restore it later.' : ' An admin can restore it if needed.'}
+      </p>
+      <div class="row">
+        <button class="btn btn-danger" disabled={busy} onClick={onConfirm}>
+          Yes, delete ticket
+        </button>
+        <button type="button" class="btn" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }
 

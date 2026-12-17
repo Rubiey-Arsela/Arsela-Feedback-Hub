@@ -305,6 +305,7 @@ issueRoutes.get('/:ref', async (c) => {
     closures: closureRows,
     github_links: ghLinks.results,
     permissions: { ...perms, github: perms.github && !!m.github_connected },
+    is_own: access.isOwnReport(issue),
   });
 });
 
@@ -545,16 +546,67 @@ issueRoutes.post('/:ref/comments', async (c) => {
   return c.json({ ok: true }, 201);
 });
 
-// ---------- Archive (admin) ----------
+// ---------- Edit own ticket ----------
+const EDITABLE = ['type', 'title', 'description', 'area', 'steps', 'expected', 'actual', 'environment', 'benefit'] as const;
+const editSchema = z.object({
+  type: z.enum(['bug', 'feature']).optional(),
+  title: text(200).min(3, 'Title is required').optional(),
+  description: text(5000).min(1, 'Description is required').optional(),
+  area: text(200).optional(),
+  steps: text(5000).optional(),
+  expected: text(2000).optional(),
+  actual: text(2000).optional(),
+  environment: text(500).optional(),
+  benefit: text(2000).optional(),
+});
+
+issueRoutes.patch('/:ref/content', async (c) => {
+  const access = c.var.access;
+  const issue = await loadIssue(c, c.req.param('ref'));
+  requirePerm(access.issuePermissions(issue).edit, 'edit this ticket');
+  const input = parse(editSchema, await body(c));
+  const type = input.type ?? issue.type;
+  // Bug-only and feature-only fields are cleared when the type changes, as on create.
+  const next: Record<string, string> = {};
+  for (const f of EDITABLE) next[f] = (input[f] ?? (issue as any)[f] ?? '') as string;
+  next.type = type;
+  if (type === 'feature') next.steps = next.expected = next.actual = '';
+  if (type === 'bug') next.benefit = '';
+  const changed = EDITABLE.filter((f) => next[f] !== ((issue as any)[f] ?? ''));
+  if (!changed.length) return c.json({ ok: true, changed: 0 });
+  const now = nowIso();
+  const short = (v: string) => (v.length > 300 ? v.slice(0, 300) + '…' : v);
+  await commit(c, [
+    c.env.DB.prepare(`UPDATE issues SET ${changed.map((f) => `${f} = ?`).join(', ')}, updated_at = ? WHERE id = ?`).bind(...changed.map((f) => next[f]), now, issue.id),
+    ...changed.map((f) => historyStmt(c.env, issue.id, access.user.id, `edit:${f}`, short((issue as any)[f] ?? ''), short(next[f]), '', now)),
+  ]);
+  return c.json({ ok: true, changed: changed.length });
+});
+
+// ---------- Archive ("delete") and restore ----------
 issueRoutes.post('/:ref/archive', async (c) => {
   const access = c.var.access;
   const issue = await loadIssue(c, c.req.param('ref'));
-  requirePerm(access.issuePermissions(issue).archive, 'archive this issue');
-  const { reason } = parse(z.object({ reason: text(1000).min(1, 'A reason is required') }), await body(c));
+  requirePerm(access.issuePermissions(issue).archive, 'delete this ticket');
+  const { reason } = parse(z.object({ reason: text(1000).optional().default('') }), await body(c));
+  if (access.isAdmin && !access.isOwnReport(issue) && !reason.trim()) throw new HttpError(400, 'A reason is required', 'validation');
+  const why = reason.trim() || 'Deleted by the person who submitted it';
   const now = nowIso();
   await commit(c, [
-    c.env.DB.prepare('UPDATE issues SET archived_at = ?, archived_by_id = ?, archive_reason = ?, updated_at = ? WHERE id = ?').bind(now, access.user.id, reason, now, issue.id),
-    historyStmt(c.env, issue.id, access.user.id, 'archived', null, 'archived', reason, now),
+    c.env.DB.prepare('UPDATE issues SET archived_at = ?, archived_by_id = ?, archive_reason = ?, updated_at = ? WHERE id = ?').bind(now, access.user.id, why, now, issue.id),
+    historyStmt(c.env, issue.id, access.user.id, 'archived', null, 'archived', why, now),
+  ]);
+  return c.json({ ok: true });
+});
+
+issueRoutes.post('/:ref/restore', async (c) => {
+  const access = c.var.access;
+  const issue = await loadIssue(c, c.req.param('ref'));
+  requirePerm(access.issuePermissions(issue).restore, 'restore this ticket');
+  const now = nowIso();
+  await commit(c, [
+    c.env.DB.prepare("UPDATE issues SET archived_at = NULL, archived_by_id = NULL, archive_reason = '', updated_at = ? WHERE id = ?").bind(now, issue.id),
+    historyStmt(c.env, issue.id, access.user.id, 'restored', 'archived', null, '', now),
   ]);
   return c.json({ ok: true });
 });

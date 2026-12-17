@@ -105,7 +105,10 @@ export class Access {
       close: coordinate && !archived && s !== 'closed',
       reopen: coordinate && !archived && s === 'closed',
       handoff: coordinate && !archived && s !== 'closed',
-      archive: this.isAdmin && !archived,
+      // Admins can archive anything; submitters can withdraw (archive) and edit their own until it is closed.
+      archive: !archived && (this.isAdmin || (view && this.isOwnReport(issue) && s !== 'closed')),
+      edit: !archived && s !== 'closed' && (this.isAdmin || (view && this.isOwnReport(issue))),
+      restore: this.isAdmin && archived,
       github: coordinate && !archived,
     };
   }

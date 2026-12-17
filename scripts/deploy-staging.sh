@@ -42,7 +42,7 @@ node - "$BASE" "$DB_ID" <<'EOF'
 const fs = require('fs');
 const [base, db] = process.argv.slice(2);
 let s = fs.readFileSync('wrangler.jsonc', 'utf8');
-s = s.replace(/https:\/\/arsela-feedback-hub-staging\.[^".\/]+\.workers\.dev/g, base.replace(/\/$/, ''));
+s = s.replace(/https:\/\/arsela-feedback-hub(-staging)?\.[^".\/]+\.workers\.dev/g, base.replace(/\/$/, ''));
 s = s.replace(/("database_name": "feedback-hub-staging", "database_id": ")[^"]*"/, `$1${db}"`);
 fs.writeFileSync('wrangler.jsonc', s);
 EOF

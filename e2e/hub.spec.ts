@@ -132,6 +132,39 @@ test.describe('reporting and triage', () => {
     await page.keyboard.press('Escape');
   });
 
+  test('the submitter edits, then deletes, their own ticket', async ({ page }, info) => {
+    await signIn(page, 'mv.reporter@example.test');
+    await page.getByRole('button', { name: '+ Log Feedback' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Log Feedback' });
+    await dialog.getByRole('combobox', { name: /Application/ }).selectOption({ label: 'Coordinatra' });
+    const title = `Edit me ${info.project.name} ${Date.now()}`;
+    await dialog.getByRole('textbox', { name: /Title/ }).fill(title);
+    await dialog.getByRole('textbox', { name: /Short description/ }).fill('First version.');
+    await dialog.getByRole('button', { name: 'Save feedback' }).click();
+    const toast = page.getByRole('status').filter({ hasText: /Saved as FH-\d{5}/ });
+    const ref = (await toast.textContent())!.match(/FH-\d{5}/)![0];
+    await page.getByRole('searchbox').fill(ref);
+    const row = isPhone(info.project.name) ? page.locator(`.issue-list li[data-ref="${ref}"] button`) : page.locator(`table.issues tr[data-ref="${ref}"]`);
+    await row.click();
+
+    let panel = page.getByRole('dialog', { name: title });
+    await panel.getByRole('button', { name: 'Edit ticket' }).click();
+    const form = panel.getByRole('form', { name: 'Edit ticket' });
+    await form.getByRole('textbox', { name: /^Title/ }).fill(`${title} (edited)`);
+    await form.getByRole('textbox', { name: /^Description/ }).fill('Second version.');
+    await form.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Ticket updated' })).toBeVisible();
+    panel = page.getByRole('dialog', { name: `${title} (edited)` });
+    await expect(panel.getByText('Second version.')).toBeVisible();
+    await expect(panel.getByText(/edited the description/)).toBeVisible();
+
+    await panel.getByRole('button', { name: 'Delete ticket' }).click();
+    await panel.getByRole('button', { name: 'Yes, delete ticket' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Ticket deleted' })).toBeVisible();
+    await expect(panel).toBeHidden();
+    await expect(row).toHaveCount(0);
+  });
+
   test('laptop: filter, open, assign and update with the keyboard, keeping filters', async ({ page }, info) => {
     test.skip(info.project.name !== 'laptop', 'laptop keyboard flow');
     await signIn(page, 'coord.one@example.test');

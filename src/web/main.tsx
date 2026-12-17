@@ -298,7 +298,11 @@ function App() {
   const filters: Filters = Object.fromEntries(filterParams);
   const issueMatch = route.path.match(/^\/issues\/([A-Za-z]+-\d+)$/);
   const isAdmin = route.path === '/admin';
-  const setFilters = (f: Filters) => navigate(issueMatch ? route.path : '/', new URLSearchParams(Object.entries(f).filter(([, v]) => v)), true);
+  // Read the live path: a delayed search update must not close an issue opened after it was typed.
+  const setFilters = (f: Filters) => {
+    const open = /^\/issues\/[A-Za-z]+-\d+$/.test(location.pathname);
+    navigate(open ? location.pathname : '/', new URLSearchParams(Object.entries(f).filter(([, v]) => v)), true);
+  };
   const openIssue = (ref: string) => navigate(`/issues/${ref}`, filterParams);
   const closeIssue = () => navigate('/', filterParams);
   const logo = me.settings.logo_light_url || '/brand/feedback-hub-logo.png';
