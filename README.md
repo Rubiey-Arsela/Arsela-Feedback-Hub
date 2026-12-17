@@ -7,6 +7,7 @@ Stack: TypeScript · Hono · Cloudflare Workers · D1 · private R2 · Preact. S
 - [Setup and deployment](docs/SETUP.md): local development, identity provider, Cloudflare, Resend, GitHub App, restores
 - [Admin guide](docs/ADMIN_GUIDE.md)
 - [User guide](docs/USER_GUIDE.md)
+- [Staging setup runbook](docs/STAGING_RUNBOOK.md): step-by-step, in order
 - [Acceptance record](docs/ACCEPTANCE.md)
 
 Quick start (local, synthetic data only):
