@@ -1,5 +1,7 @@
 # Staging setup runbook
 
+> **Fast path (review link only):** with a Cloudflare API token available (Workers Scripts Edit, D1 Edit, Workers R2 Storage Edit), run `bash scripts/deploy-staging.sh`. It creates the database and bucket, fills in `wrangler.jsonc`, loads synthetic data, sets the review sign-in secrets, deploys, and prints the link. Staging then uses the built-in **review sign-in** (synthetic `@example.test` accounts only, switched off in production). The steps below switch staging to Microsoft 365 sign-in and real test emails.
+
 Work through these steps in order. Each step names who does it and how you know it worked. Steps marked **(Claude)** are ones Claude can do in a session once the values exist. Nothing here touches production.
 
 Estimated time: about half a day, mostly waiting for DNS (Resend) and Microsoft 365 admin access.

@@ -8,4 +8,4 @@ test-results/
 playwright-report/
 *.pem
 .env*
-fixtures/synthetic.sql
+fixtures/*.sql
