@@ -65,14 +65,14 @@
 **Not tested yet:**
 
 - Real Safari on an iPhone and real Android devices (only emulated in Chromium).
-- Signing in to the listed apps. Each destination was fetched on 17 Dec 2026 and loaded (HTTP 200): CoProjecta, Coordinatra, Maida Vale Weekly Brief (redirects to its sign-in page) and Costentra. WiraSafe's host was not on this environment's allowed list, so it was not checked.
+- Signing in to the listed apps. Each destination was fetched on 17 Dec 2026 and loaded (HTTP 200): CoProjecta, Coordinatra, Maida Vale Weekly Brief (redirects to its sign-in page), Costentra and WiraSafe.
 - The App Hub against the live Feedback Hub database (a local stand-in with the same columns was used).
 
 ## Confirm before launch
 
 1. **Haqsatara:** launch URL and short description. Until then it shows as a placeholder card ("Link to be confirmed") with no link. Add them in `/admin`, or hide it.
 2. **Feedback Hub production URL.** Staging is set to the current live address, `https://arsela-feedback-hub.arsela.workers.dev/`. The SOW's `arsela-feedback-hub-staging.rubieysuhaimi.workers.dev` address did not respond when checked on 17 Dec 2026. When the company-domain address is approved, set `FEEDBACK_HUB_URL` for the environment and redeploy.
-3. **WiraSafe staff link.** It points to `https://whsapp-admin.pages.dev/`, which looks like the admin site. Confirm the link staff should use and update it in `/admin`.
+3. **WiraSafe staff link.** It points to `https://whsapp-admin.pages.dev/`. That page is titled "WiraSafe Admin" ("hazard reporting, investigation and safety insights for MM"), so it is the admin portal. Its app icon is the MMC company logo, not a WiraSafe logo, so it was not used. Confirm the link staff should use and update it in `/admin`.
 4. **Directory access.** `DIRECTORY_ACCESS` is `open`: the app list is visible to anyone with the link, and each app still asks for its own sign-in. Set it to `signed_in` if only signed-in staff should see the list.
 5. **Feedback Hub app list.** Each listed app should be selectable by its intended users in Feedback Hub (SOW requirement; it is managed in Feedback Hub).
 6. **Approved logos** for CoProjecta, Coordinatra, Maida Vale Weekly Brief, WiraSafe and Haqsatara, and confirmation of Costentra's.
@@ -82,28 +82,21 @@
 
 ## Deploying (after approval)
 
-Staging uses the same Cloudflare account as Feedback Hub.
+Run from `app-hub/`:
 
-1. Create the App Hub database:
+```bash
+bash scripts/deploy-staging.sh
+```
 
-   ```bash
-   npx wrangler d1 create app-hub-staging
-   ```
+It:
+1. creates the App Hub's own `app-hub-staging` database if it is missing, and writes its id into `wrangler.jsonc` (commit that change);
+2. applies the App Hub migrations to that database only;
+3. deploys the `arsela-app-hub` Worker at `https://arsela-app-hub.<account subdomain>.workers.dev`. In a Claude cloud session the page files are bundled into the Worker, because the proxy breaks static-asset uploads.
 
-   Put the returned id in `env.staging` → `HUB_DB` in `wrangler.jsonc`.
-2. Apply the App Hub migrations. This only touches the App Hub's own database:
+Check it afterwards: sign in as an admin, then add, edit and hide a test app, and delete it.
 
-   ```bash
-   npx wrangler d1 migrations apply HUB_DB --env staging --remote
-   ```
+A dry run built cleanly on 17 Dec 2026. It shows the bindings `HUB_DB` (`app-hub-staging`), `IDENTITY_DB` (`feedback-hub-staging`, the live Feedback Hub database) and `FEEDBACK_HUB_URL` (the live Feedback Hub). The steps that call Cloudflare have not been run.
 
-3. Build and deploy:
+**Note:** Feedback Hub's "staging" environment is the live Feedback Hub. A staging App Hub is therefore reachable by anyone with its link and signs staff in against real accounts. The App Hub only reads the `users` table.
 
-   ```bash
-   npm run build:web && npx wrangler deploy --env staging
-   ```
-
-   In a Claude cloud session, static-asset uploads fail behind the proxy, so embed the files instead (as Feedback Hub's `scripts/deploy-staging.sh` does).
-4. Check the result: sign in as an admin, add, edit and hide a test app, then delete it.
-
-`IDENTITY_DB` is bound to the live Feedback Hub database and is only read. **Never** apply the `identity-dev/` files to it: they are for local use only, and no migrations directory is set for that binding in staging or production.
+**Never** apply the `identity-dev/` files to `IDENTITY_DB`: they are for local use only, and no migrations directory is set for that binding in staging or production.
