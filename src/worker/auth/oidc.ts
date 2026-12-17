@@ -1,4 +1,5 @@
 import type { Env } from '../env';
+import { idpFetch } from './review-idp';
 import { b64urlDecode, b64urlEncode, HttpError, normEmail, sha256 } from '../util';
 
 /**
@@ -36,7 +37,7 @@ export async function discover(env: Env): Promise<Discovery> {
   const issuer = env.OIDC_ISSUER.replace(/\/$/, '');
   const hit = discoveryCache.get(issuer);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.doc;
-  const res = await fetch(`${issuer}/.well-known/openid-configuration`, { headers: { accept: 'application/json' } });
+  const res = await idpFetch(env, `${issuer}/.well-known/openid-configuration`, { headers: { accept: 'application/json' } });
   if (!res.ok) throw new HttpError(502, 'Sign-in provider discovery failed', 'idp_unavailable');
   const doc = (await res.json()) as Discovery;
   // Entra's discovery document for a specific tenant uses the literal issuer; we require an exact match.
@@ -45,10 +46,10 @@ export async function discover(env: Env): Promise<Discovery> {
   return doc;
 }
 
-async function getKeys(jwksUri: string, forceRefresh = false): Promise<Jwk[]> {
+async function getKeys(env: Env, jwksUri: string, forceRefresh = false): Promise<Jwk[]> {
   const hit = jwksCache.get(jwksUri);
   if (!forceRefresh && hit && Date.now() - hit.at < CACHE_MS) return hit.keys;
-  const res = await fetch(jwksUri, { headers: { accept: 'application/json' } });
+  const res = await idpFetch(env, jwksUri, { headers: { accept: 'application/json' } });
   if (!res.ok) throw new HttpError(502, 'Could not load sign-in provider keys', 'idp_unavailable');
   const { keys } = (await res.json()) as { keys: Jwk[] };
   jwksCache.set(jwksUri, { at: Date.now(), keys });
@@ -88,7 +89,7 @@ export async function exchangeCode(env: Env, code: string, verifier: string): Pr
     client_secret: env.OIDC_CLIENT_SECRET ?? '',
     code_verifier: verifier,
   });
-  const res = await fetch(d.token_endpoint, {
+  const res = await idpFetch(env, d.token_endpoint, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
     body,
@@ -110,10 +111,10 @@ export async function verifyIdToken(env: Env, token: string, expectedNonce: stri
   if (header.alg !== 'RS256') throw new HttpError(401, 'Unsupported token algorithm', 'invalid_token');
 
   const d = await discover(env);
-  let keys = await getKeys(d.jwks_uri);
+  let keys = await getKeys(env, d.jwks_uri);
   let jwk = keys.find((k) => k.kid === header.kid && (k.kty === 'RSA'));
   if (!jwk) {
-    keys = await getKeys(d.jwks_uri, true); // key rotation
+    keys = await getKeys(env, d.jwks_uri, true); // key rotation
     jwk = keys.find((k) => k.kid === header.kid && k.kty === 'RSA');
   }
   if (!jwk) throw new HttpError(401, 'Unknown signing key', 'invalid_token');

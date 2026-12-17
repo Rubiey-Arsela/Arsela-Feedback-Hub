@@ -4,6 +4,7 @@ import type { Env } from './env';
 import { dispatchPending } from './notify';
 import { adminRoutes } from './routes/admin';
 import { attachmentRoutes } from './routes/attachments';
+import { reviewIdp } from './auth/review-idp';
 import { authRoutes } from './routes/auth';
 import { githubIssueRoutes } from './routes/github';
 import { issueRoutes } from './routes/issues';
@@ -25,6 +26,7 @@ app.onError((err, c) => {
 });
 
 app.route('/auth', authRoutes);
+app.all('/review-idp/*', (c) => reviewIdp.fetch(c.req.raw, c.env));
 
 const api = new Hono<AppEnv>();
 api.use('*', csrfGuard, requireUser);

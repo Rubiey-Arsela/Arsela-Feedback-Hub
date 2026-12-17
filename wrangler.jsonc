@@ -11,7 +11,7 @@
     "directory": "./public",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/auth/*"]
+    "run_worker_first": ["/api/*", "/auth/*", "/review-idp/*"]
   },
   // Top level = local development only. Uses the mock identity provider in tools/mock-idp.mjs.
   "vars": {
@@ -42,15 +42,20 @@
       "vars": {
         "ENVIRONMENT": "staging",
         "APP_BASE_URL": "https://arsela-feedback-hub-staging.REPLACE-account-subdomain.workers.dev",
-        "OIDC_ISSUER": "REPLACE: e.g. https://login.microsoftonline.com/<tenant-id>/v2.0",
-        "OIDC_CLIENT_ID": "REPLACE",
-        "OIDC_PROVIDER_LABEL": "Microsoft 365",
+        // Review stage: built-in review sign-in with synthetic @example.test accounts (see src/worker/auth/review-idp.ts).
+        // To switch to Microsoft 365: set OIDC_ISSUER to https://login.microsoftonline.com/<tenant-id>/v2.0,
+        // OIDC_CLIENT_ID to the Entra client ID, REVIEW_SIGNIN to "off", and replace the OIDC_CLIENT_SECRET secret.
+        "OIDC_ISSUER": "https://arsela-feedback-hub-staging.REPLACE-account-subdomain.workers.dev/review-idp",
+        "OIDC_CLIENT_ID": "feedback-hub-review",
+        "OIDC_PROVIDER_LABEL": "review test accounts",
         "OIDC_ALLOWED_TENANT_ID": "",
+        "REVIEW_SIGNIN": "on",
         "BOOTSTRAP_ADMIN_EMAILS": "rubieysuhaimi@arselaresources.com.au,keithsymondson@arselaresources.com.au",
         "SESSION_TTL_HOURS": "12",
-        "EMAIL_MODE": "redirect",
-        "EMAIL_FROM": "REPLACE: Arsela Feedback Hub <feedback@verified-arsela-domain>",
-        "EMAIL_TEST_RECIPIENTS": "REPLACE: comma-separated test inboxes",
+        // "log" until a Resend key, verified sender and test inboxes are provided; then "redirect".
+        "EMAIL_MODE": "log",
+        "EMAIL_FROM": "",
+        "EMAIL_TEST_RECIPIENTS": "",
         "GITHUB_APP_ID": "",
         "GITHUB_API_BASE": "https://api.github.com"
       },

@@ -18,6 +18,9 @@ export interface Env {
   GITHUB_APP_ID: string;
   GITHUB_APP_PRIVATE_KEY?: string;
   GITHUB_API_BASE: string;
+  /** Staging only: "on" enables the built-in review sign-in with synthetic test accounts. */
+  REVIEW_SIGNIN?: string;
+  REVIEW_IDP_PRIVATE_KEY?: string;
 }
 
 export type Role = 'reporter' | 'developer' | 'tester' | 'coordinator' | 'viewer';

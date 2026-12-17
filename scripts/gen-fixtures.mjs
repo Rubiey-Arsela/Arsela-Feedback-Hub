@@ -16,6 +16,12 @@ out.push(`INSERT OR IGNORE INTO applications (name, description) VALUES ('Test A
 out.push(`INSERT OR IGNORE INTO company_applications (company_id, application_id) SELECT c.id, a.id FROM companies c, applications a WHERE a.name IN ('Test App Nine','Test App Ten');`);
 
 const people = [
+  ...(process.argv.includes('--review')
+    ? [
+        ['review.admin.a@example.test', 'Review Admin A', 'Arsela Resources', []],
+        ['review.admin.b@example.test', 'Review Admin B', 'Arsela Resources', []],
+      ]
+    : []),
   ['mv.reporter@example.test', 'Mia Reporter', 'Maida Vale', [['Maida Vale', '*', 'reporter']]],
   ['sfr.reporter@example.test', 'Sam Reporter', 'SFR', [['SFR', '*', 'reporter']]],
   ['dev.one@example.test', 'Dev One', 'Arsela Resources', [['*', '*', 'developer']]],
@@ -32,6 +38,7 @@ for (const [email, name, home, grants] of people) {
     );
   }
 }
+if (process.argv.includes('--review')) out.push(`UPDATE users SET is_admin = 1 WHERE email IN ('review.admin.a@example.test','review.admin.b@example.test');`);
 // Secondary owners for testing hand-off (real secondaries are still to be confirmed).
 out.push(`UPDATE applications SET secondary_owner_id = ${user('coord.one@example.test')} WHERE secondary_owner_id IS NULL AND name IN ('CoProjecta','Costentra');`);
 out.push(`UPDATE applications SET primary_owner_id = ${user('coord.one@example.test')} WHERE name = 'Test App Nine';`);
