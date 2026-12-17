@@ -63,7 +63,7 @@
         "EMAIL_MODE": "log",
         "EMAIL_FROM": "",
         "EMAIL_TEST_RECIPIENTS": "",
-        "GITHUB_APP_ID": "",
+        "GITHUB_APP_ID": "6269989",
         "GITHUB_API_BASE": "https://api.github.com"
       },
       "d1_databases": [
