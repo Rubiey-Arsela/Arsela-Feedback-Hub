@@ -109,5 +109,40 @@ export async function resolveAccount(env: Env, id: VerifiedIdentity): Promise<Us
       .first<UserRow>();
     return r!;
   }
+  // Self sign-up for approved company domains: staff only (never admin), reporter access for their own company.
+  const company = signupCompany(env, id.email);
+  if (company) {
+    const co = await db.prepare('SELECT id FROM companies WHERE name = ? AND active = 1').bind(company).first<{ id: number }>();
+    if (co) {
+      const created = await db
+        .prepare(`INSERT INTO users (email, display_name, home_company_id, is_admin, status, idp_issuer, idp_subject, verified_at, last_login_at) VALUES (?, ?, ?, 0, 'active', ?, ?, ?, ?) RETURNING *`)
+        .bind(id.email, id.name, co.id, id.issuer, id.subject, now, now)
+        .first<UserRow>();
+      await db
+        .prepare(
+          `INSERT OR IGNORE INTO access_grants (user_id, company_id, application_id, role)
+           SELECT ?, ca.company_id, ca.application_id, 'reporter' FROM company_applications ca JOIN applications a ON a.id = ca.application_id
+           WHERE ca.company_id = ? AND ca.active = 1 AND a.active = 1`,
+        )
+        .bind(created!.id, co.id)
+        .run();
+      await db.prepare(`INSERT INTO admin_audit (user_id, action, detail) VALUES (?, 'user.self_signup', ?)`).bind(created!.id, JSON.stringify({ email: id.email, company })).run().catch(() => undefined);
+      return created!;
+    }
+  }
   throw new HttpError(403, 'Your account has not been invited to Arsela Feedback Hub. Ask an admin for access.', 'not_invited');
+}
+
+/**
+ * SIGNUP_DOMAINS maps exact email domains to a company, e.g. "sfr.com.my=SFR,maidavale.com.my=Maida Vale".
+ * Exact domain match only (no subdomains), and only for an email the provider has verified.
+ */
+export function signupCompany(env: Env, email: string): string | null {
+  const domain = email.split('@')[1]?.toLowerCase();
+  if (!domain) return null;
+  for (const pair of (env.SIGNUP_DOMAINS ?? '').split(',')) {
+    const [d, name] = pair.split('=').map((x) => x.trim());
+    if (d && name && d.toLowerCase() === domain) return name;
+  }
+  return null;
 }

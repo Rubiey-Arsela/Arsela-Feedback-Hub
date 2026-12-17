@@ -1,8 +1,8 @@
 import { env } from 'cloudflare:workers';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { identityFromClaims } from '../src/worker/auth/oidc';
 import type { Env } from '../src/worker/env';
-import { api, call, ids, inviteUser, KEITH, RUBIEY, signIn, signInAs, TestNet, uniq } from './helpers';
+import { api, call, envPatch, ids, inviteUser, KEITH, RUBIEY, signIn, signInAs, TestNet, uniq } from './helpers';
 
 const net = new TestNet();
 beforeAll(() => net.install());
@@ -57,8 +57,13 @@ describe('launch admin sign-in', () => {
     expect(() => identityFromClaims(e, { iss: 'x', sub: 's', aud: 'a', exp: 0, email: 'a@b.com', xms_edov: true, tid: 'tenant-b' })).toThrow(/different organisation/);
   });
 
-  it('does not grant access for a matching domain or a look-alike address', async () => {
-    for (const email of ['rubiey@arselaresources.com.au', 'admin@arselaresources.com.au', `${RUBIEY}.evil.example`, `x${KEITH}`]) {
+  it('never grants ADMIN access for a matching domain; look-alike addresses get nothing', async () => {
+    // Approved company domains may sign up as staff (see the self sign-up tests) but never become admins.
+    for (const email of ['rubiey@arselaresources.com.au', 'admin@arselaresources.com.au']) {
+      const r = await signIn(net, { email, email_verified: true, sub: `s-${email}` });
+      if (r.cookie) expect((await api(r.cookie, 'GET', '/me')).json.user.is_admin, email).toBe(false);
+    }
+    for (const email of [`${RUBIEY}.evil.example`, `x${KEITH}`.replace('@arselaresources.com.au', '@arselaresources.com.au.evil.test')]) {
       const r = await signIn(net, { email, email_verified: true, sub: `s-${email}` });
       expect(r.cookie, email).toBeNull();
       expect(r.location).toContain('signin_error=not_invited');
@@ -193,5 +198,50 @@ describe('sign-out and deactivation', () => {
     const admin = await signInAs(net, KEITH);
     const me = await api(admin, 'GET', '/me');
     expect((await api(admin, 'PATCH', `/admin/users/${me.json.user.id}`, { is_admin: false })).status).toBe(400);
+  });
+});
+
+describe('company-domain self sign-up', () => {
+  const domains = 'arselaresources.com.au=Arsela Resources,maidavale.com.my=Maida Vale,meridienone.ai=Meridien One,sfr.com.my=SFR';
+  beforeAll(() => {
+    envPatch.SIGNUP_DOMAINS = domains;
+  });
+  afterAll(() => {
+    delete envPatch.SIGNUP_DOMAINS;
+    delete envPatch.OIDC_EMAILS_ALWAYS_VERIFIED;
+  });
+
+  it('lets a verified user from an approved domain in as a reporter for their own company only, never admin', async () => {
+    const email = `${uniq('staff')}@sfr.com.my`;
+    const cookie = await signInAs(net, email);
+    const me = await api(cookie, 'GET', '/me');
+    expect(me.status).toBe(200);
+    expect(me.json.user.is_admin).toBe(false);
+    expect(me.json.companies.map((c: { name: string }) => c.name)).toEqual(['SFR']);
+    expect(me.json.capabilities.report).toBe(true);
+    expect((await api(cookie, 'GET', '/admin/overview')).status).toBe(403);
+  });
+
+  it('works for every approved domain, mapping each to its company', async () => {
+    for (const [domain, company] of [['arselaresources.com.au', 'Arsela Resources'], ['maidavale.com.my', 'Maida Vale'], ['meridienone.ai', 'Meridien One']]) {
+      const cookie = await signInAs(net, `${uniq('p')}@${domain}`);
+      expect((await api(cookie, 'GET', '/me')).json.companies.map((c: { name: string }) => c.name)).toEqual([company]);
+    }
+  });
+
+  it('refuses unverified emails, other domains, and look-alike subdomains', async () => {
+    expect((await signIn(net, { email: `${uniq()}@sfr.com.my`, email_verified: false })).location).toContain('email_not_verified');
+    expect((await signIn(net, { email: `${uniq()}@gmail.com`, email_verified: true })).location).toContain('not_invited');
+    expect((await signIn(net, { email: `${uniq()}@evil.sfr.com.my`, email_verified: true })).location).toContain('not_invited');
+    expect((await signIn(net, { email: `${uniq()}@sfr.com.my.evil.test`, email_verified: true })).location).toContain('not_invited');
+  });
+
+  it('treats emails as verified only when the server is configured for an always-verifying provider', async () => {
+    const email = `${uniq('otp')}@maidavale.com.my`;
+    expect((await signIn(net, { email })).location).toContain('email_not_verified');
+    envPatch.OIDC_EMAILS_ALWAYS_VERIFIED = 'true';
+    const r = await signIn(net, { email });
+    expect(r.cookie).toBeTruthy();
+    delete envPatch.OIDC_EMAILS_ALWAYS_VERIFIED;
   });
 });

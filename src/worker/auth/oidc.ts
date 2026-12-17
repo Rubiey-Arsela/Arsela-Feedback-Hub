@@ -155,7 +155,9 @@ export function identityFromClaims(env: Env, claims: Claims): VerifiedIdentity {
     throw new HttpError(403, 'Account belongs to a different organisation', 'wrong_tenant');
   }
   const email = normEmail(claims.email);
-  const emailVerified = Boolean(email) && (truthy(claims.email_verified) || truthy(claims.xms_edov));
+  // OIDC_EMAILS_ALWAYS_VERIFIED is server configuration for providers that only issue a token after proving
+  // the person controls the inbox (Cloudflare Access one-time PIN). It is never influenced by the browser.
+  const emailVerified = Boolean(email) && (truthy(claims.email_verified) || truthy(claims.xms_edov) || env.OIDC_EMAILS_ALWAYS_VERIFIED === 'true');
   const name = typeof claims.name === 'string' ? claims.name : '';
   return { issuer: claims.iss.replace(/\/$/, ''), subject: claims.sub, email, emailVerified, name };
 }

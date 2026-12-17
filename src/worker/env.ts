@@ -20,6 +20,10 @@ export interface Env {
   GITHUB_API_BASE: string;
   /** Staging only: "on" enables the built-in review sign-in with synthetic test accounts. */
   REVIEW_SIGNIN?: string;
+  /** Email domains whose verified users may sign themselves up as staff: "domain=Company,...". */
+  SIGNUP_DOMAINS?: string;
+  /** Only for providers that verify every email before issuing a token (Cloudflare Access one-time PIN). */
+  OIDC_EMAILS_ALWAYS_VERIFIED?: string;
   REVIEW_IDP_PRIVATE_KEY?: string;
 }
 

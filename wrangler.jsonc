@@ -22,6 +22,7 @@
     "OIDC_PROVIDER_LABEL": "Local test sign-in",
     "OIDC_ALLOWED_TENANT_ID": "",
     "BOOTSTRAP_ADMIN_EMAILS": "rubieysuhaimi@arselaresources.com.au,keithsymondson@arselaresources.com.au",
+    "SIGNUP_DOMAINS": "arselaresources.com.au=Arsela Resources,maidavale.com.my=Maida Vale,meridienone.ai=Meridien One,sfr.com.my=SFR",
     "SESSION_TTL_HOURS": "12",
     "EMAIL_MODE": "log",
     "EMAIL_FROM": "Arsela Feedback Hub <feedback@example.test>",
@@ -53,6 +54,7 @@
         "OIDC_ALLOWED_TENANT_ID": "",
         "REVIEW_SIGNIN": "on",
         "BOOTSTRAP_ADMIN_EMAILS": "rubieysuhaimi@arselaresources.com.au,keithsymondson@arselaresources.com.au",
+        "SIGNUP_DOMAINS": "arselaresources.com.au=Arsela Resources,maidavale.com.my=Maida Vale,meridienone.ai=Meridien One,sfr.com.my=SFR",
         "SESSION_TTL_HOURS": "12",
         // "log" until a Resend key, verified sender and test inboxes are provided; then "redirect".
         "EMAIL_MODE": "log",
@@ -77,6 +79,7 @@
         "OIDC_PROVIDER_LABEL": "Microsoft 365",
         "OIDC_ALLOWED_TENANT_ID": "",
         "BOOTSTRAP_ADMIN_EMAILS": "rubieysuhaimi@arselaresources.com.au,keithsymondson@arselaresources.com.au",
+        "SIGNUP_DOMAINS": "arselaresources.com.au=Arsela Resources,maidavale.com.my=Maida Vale,meridienone.ai=Meridien One,sfr.com.my=SFR",
         "SESSION_TTL_HOURS": "12",
         "EMAIL_MODE": "live",
         "EMAIL_FROM": "REPLACE",
