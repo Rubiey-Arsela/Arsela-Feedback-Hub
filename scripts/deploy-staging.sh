@@ -50,7 +50,12 @@ EOF
 npm run build:web --silent
 npx wrangler d1 migrations apply feedback-hub-staging --env staging --remote
 node scripts/gen-fixtures.mjs --review > fixtures/synthetic-review.sql
-npx wrangler d1 execute feedback-hub-staging --env staging --remote --file fixtures/synthetic-review.sql
+N=$(npx wrangler d1 execute feedback-hub-staging --env staging --remote --json --command "SELECT COUNT(*) AS n FROM issues" 2>/dev/null | node -e 'try{console.log(JSON.parse(require("fs").readFileSync(0))[0].results[0].n)}catch{console.log(-1)}')
+if [ "$N" = "0" ]; then
+  npx wrangler d1 execute feedback-hub-staging --env staging --remote --file fixtures/synthetic-review.sql
+else
+  echo "Synthetic data already loaded ($N tickets); skipping."
+fi
 
 # Workers Static Assets uploads use their own Authorization header, which a credential-injecting proxy
 # overwrites. In that case (or with EMBED_ASSETS=1) bundle public/ into the Worker instead.

@@ -62,7 +62,7 @@
         "GITHUB_API_BASE": "https://api.github.com"
       },
       "d1_databases": [
-        { "binding": "DB", "database_name": "feedback-hub-staging", "database_id": "3b51cd45-1c87-4d0a-b723-bb6dd328b4ea", "migrations_dir": "migrations" }
+        { "binding": "DB", "database_name": "feedback-hub-staging", "database_id": "f169e12b-368b-499e-9d88-5a4fa1dc32d0", "migrations_dir": "migrations" }
       ],
       "r2_buckets": [{ "binding": "EVIDENCE", "bucket_name": "feedback-hub-evidence-staging" }],
       "triggers": { "crons": ["*/5 * * * *"] }
