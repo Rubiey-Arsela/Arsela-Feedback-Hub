@@ -47,8 +47,8 @@ for (let n = 1; n <= 120; n++) {
   const c = companies[n % 4];
   const a = apps[n % 10];
   const type = n % 3 === 0 ? 'feature' : 'bug';
-  const st = statuses[n % statuses.length];
-  const pr = prios[n % prios.length];
+  const st = statuses[Math.floor(n / 10) % statuses.length];
+  const pr = prios[(n * 3) % prios.length];
   const created = new Date(base + n * 3600_000 * 7).toISOString();
   const target = n % 4 === 0 ? `'2026-12-${String((n % 27) + 1).padStart(2, '0')}'` : 'NULL';
   const assignee = st === 'open' && n % 2 ? 'NULL' : user('dev.one@example.test');
