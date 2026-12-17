@@ -209,7 +209,9 @@ describe('AC6 GitHub integration', () => {
   it('admin connects a repo; coordinator creates once, sees GitHub state separately, internal closure stays here', async () => {
     Object.assign(envPatch, { GITHUB_APP_PRIVATE_KEY: pem });
     try {
-      expect((await api(rubiey, 'PUT', `/admin/applications/${ap['CoProjecta']}/github`, { repo: 'arsela/unknown' })).status).toBe(400);
+      const unknown = await api(rubiey, 'PUT', `/admin/applications/${ap['CoProjecta']}/github`, { repo: 'arsela/unknown' });
+      expect(unknown.status).toBe(400);
+      expect(unknown.json.error).toContain('not installed on arsela/unknown');
       const conn = await api(rubiey, 'PUT', `/admin/applications/${ap['CoProjecta']}/github`, { repo: 'arsela/coprojecta' });
       expect(conn.status).toBe(200);
       expect((await api(rubiey, 'POST', `/admin/applications/${ap['CoProjecta']}/github/test`)).json.ok).toBe(true);

@@ -134,8 +134,15 @@ async function installationToken(env: Env, conn: RepoConn): Promise<string> {
 }
 
 export async function findInstallation(env: Env, owner: string, repo: string): Promise<number> {
-  const r = (await gh(env, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/installation`, await appJwt(env))) as { id: number };
-  return r.id;
+  try {
+    const r = (await gh(env, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/installation`, await appJwt(env))) as { id: number };
+    return r.id;
+  } catch (e) {
+    if (e instanceof GitHubError && e.status === 404) {
+      throw new GitHubError(404, `The Arsela Feedback Hub GitHub App is not installed on ${owner}/${repo}, or that repository does not exist. On GitHub, open the app's Install App page, choose Configure, tick this repository and save.`);
+    }
+    throw e;
+  }
 }
 
 export async function testConnection(env: Env, owner: string, repo: string): Promise<{ installationId: number; message: string }> {
