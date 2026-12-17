@@ -11,7 +11,7 @@ export const ISSUER = 'https://idp.test';
 export const RUBIEY = 'rubieysuhaimi@arselaresources.com.au';
 export const KEITH = 'keithsymondson@arselaresources.com.au';
 
-type Handler = (req: Request) => Response | Promise<Response> | undefined;
+type Handler = (req: Request) => Response | undefined | Promise<Response | undefined>;
 
 /** A fake OIDC provider + outbound HTTP recorder, installed by spying on the global fetch. */
 export class TestNet {
@@ -84,12 +84,16 @@ export class TestNet {
   }
 }
 
+/** Extra bindings merged over the test env for every request (e.g. secrets that tests supply). */
+export const envPatch: Record<string, unknown> = {};
+export const testEnv = () => ({ ...env, ...envPatch }) as typeof env;
+
 export async function call(path: string, init: RequestInit & { cookie?: string } = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   if (init.cookie) headers.set('cookie', init.cookie);
   const req = new Request(`${BASE}${path}`, { ...init, headers, redirect: 'manual' });
   const ctx = createExecutionContext();
-  const res = await worker.fetch(req as Request<unknown, IncomingRequestCfProperties>, env, ctx);
+  const res = await worker.fetch(req as Request<unknown, IncomingRequestCfProperties>, testEnv(), ctx);
   await waitOnExecutionContext(ctx);
   return res;
 }
