@@ -13,7 +13,8 @@ export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN:-proxy-supplied-token}"
 API=https://api.cloudflare.com/client/v4
 cf() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'content-type: application/json' "$@"; }
 
-ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-$(cf "$API/accounts?per_page=5" | node -e 'const j=JSON.parse(require("fs").readFileSync(0));if(!j.success||!j.result.length){console.error(JSON.stringify(j.errors));process.exit(1)}console.log(j.result[0].id)')}"
+ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-15a07465da5c8e32bb9fb326e5336782}"
+: "${ACCOUNT_ID:=$(cf "$API/accounts?per_page=5" | node -e 'const j=JSON.parse(require("fs").readFileSync(0));if(!j.success||!j.result.length){console.error(JSON.stringify(j.errors));process.exit(1)}console.log(j.result[0].id)')}"
 export CLOUDFLARE_ACCOUNT_ID="$ACCOUNT_ID"
 echo "Account: $ACCOUNT_ID"
 
