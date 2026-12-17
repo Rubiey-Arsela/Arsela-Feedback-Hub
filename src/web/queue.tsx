@@ -22,6 +22,18 @@ interface Item {
   assignee_email: string | null;
   overdue: boolean;
   archived_at: string | null;
+  created_at: string;
+  submitted_by_name: string;
+  submitted_by_email: string;
+  raised_by_name: string;
+  raised_by_email: string;
+}
+
+/** Who the ticket is from: the person it was raised for if logged on their behalf, otherwise the submitter. */
+export function fromWho(i: Item) {
+  const submitter = i.submitted_by_name || i.submitted_by_email;
+  const raised = i.raised_by_name || i.raised_by_email;
+  return raised ? `${raised} (logged by ${submitter})` : submitter;
 }
 
 export function Queue(props: { me: Me; filters: Filters; setFilters: (f: Filters) => void; openIssue: (ref: string) => void; refreshKey: number }) {
@@ -88,6 +100,16 @@ export function Queue(props: { me: Me; filters: Filters; setFilters: (f: Filters
 
   return (
     <div>
+      <nav class="app-bar" aria-label="Applications">
+        <button aria-pressed={!f.app} onClick={() => setFilters({ ...f, app: '', offset: '' })}>
+          All applications
+        </button>
+        {appsForCompany.map((a) => (
+          <button aria-pressed={f.app === String(a.id)} onClick={() => setFilters({ ...f, app: f.app === String(a.id) ? '' : String(a.id), offset: '' })}>
+            {a.name}
+          </button>
+        ))}
+      </nav>
       <section aria-label="Dashboard" class="tiles">
         {tiles.map((t) => (
           <button class={`tile${t.alert && (counts?.[t.key] ?? 0) > 0 ? ' alert' : ''}`} aria-pressed={isActive(t.patch)} onClick={() => drill(isActive(t.patch) ? {} : t.patch)} data-testid={`tile-${t.key}`}>
@@ -144,6 +166,7 @@ export function Queue(props: { me: Me; filters: Filters; setFilters: (f: Filters
                 <tr>
                   <th>Ref</th>
                   <th>Issue</th>
+                  <th>Submitted by</th>
                   <th>Company / App</th>
                   <th>Area</th>
                   <th>Priority</th>
@@ -164,6 +187,10 @@ export function Queue(props: { me: Me; filters: Filters; setFilters: (f: Filters
                     <td>
                       <div class="issue-title">{i.title}</div>
                       <TypeChip t={i.type} /> {i.archived_at && <span class="chip archived">Archived</span>}
+                    </td>
+                    <td>
+                      {fromWho(i)}
+                      <div class="muted small">{fmtDate(i.created_at)}</div>
                     </td>
                     <td>
                       {i.company_name}
@@ -204,6 +231,11 @@ export function Queue(props: { me: Me; filters: Filters; setFilters: (f: Filters
                       {i.overdue && <span class="chip overdue">Overdue</span>}
                     </div>
                     <div class="issue-title">{i.title}</div>
+                    <div class="meta">
+                      <span>
+                        From <strong>{fromWho(i)}</strong> · {fmtDate(i.created_at)}
+                      </span>
+                    </div>
                     <div class="meta">
                       <span>
                         {i.company_name} · {i.app_name}

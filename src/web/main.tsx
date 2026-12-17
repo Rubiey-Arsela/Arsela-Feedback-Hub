@@ -40,8 +40,9 @@ function SignIn() {
   return (
     <div class="signin">
       <main class="signin-card" aria-labelledby="signin-title">
-        <img class="logo" src="/brand/arsela-logo-navy.png" alt="Arsela Resources" />
-        <h1 id="signin-title">Feedback Hub</h1>
+        <h1 id="signin-title" style={{ margin: 0 }}>
+          <img class="logo" src="/brand/feedback-hub-logo.png" alt="Arsela Feedback Hub" />
+        </h1>
         <p class="muted" style={{ marginTop: 0 }}>
           Log and track bugs and feature requests across Arsela applications.
         </p>
@@ -121,16 +122,16 @@ function App() {
   const setFilters = (f: Filters) => navigate(issueMatch ? route.path : '/', new URLSearchParams(Object.entries(f).filter(([, v]) => v)), true);
   const openIssue = (ref: string) => navigate(`/issues/${ref}`, filterParams);
   const closeIssue = () => navigate('/', filterParams);
-  const logo = me.settings.logo_light_url || '/brand/arsela-logo-navy.png';
+  const logo = me.settings.logo_light_url || '/brand/feedback-hub-logo.png';
 
   return (
     <>
-      {me.environment !== 'production' && <div class="env-banner">{me.environment.toUpperCase()} environment: synthetic data only</div>}
+      {me.environment !== 'production' && <div class="env-banner">{me.environment.toUpperCase()} site: for testing before go-live</div>}
       <header class="topbar">
         <div class="topbar-inner">
           <a class="brand" href="/" onClick={(e) => (e.preventDefault(), navigate('/', isAdmin ? new URLSearchParams() : filterParams))}>
-            <img src={logo} alt="Arsela Resources" />
-            <span class="app-name">{(me.settings.app_name || 'Arsela Feedback Hub').replace(/^Arsela\s+/, '')}</span>
+            <img class="logo-full" src={logo} alt={me.settings.app_name || 'Arsela Feedback Hub'} />
+            <img class="logo-icon" src="/brand/feedback-hub-icon.png" alt="" aria-hidden="true" />
           </a>
           <nav class="nav" aria-label="Main">
             <a href="/" aria-current={!isAdmin ? 'page' : undefined} onClick={(e) => (e.preventDefault(), navigate('/', isAdmin ? new URLSearchParams() : filterParams))}>

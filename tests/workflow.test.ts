@@ -270,6 +270,35 @@ describe('AC4 screenshots and isolation', () => {
     expect((await upload(o, ref, PNG)).status).toBe(404);
   });
 
+  it('accepts short videos (MP4/MOV/WebM by their bytes), serves byte ranges, and lists who submitted', async () => {
+    const t = await team('WiraSafe', ['SFR']);
+    const r = await api(t.reporter, 'POST', '/issues', { company_id: co['SFR'], application_id: ap['WiraSafe'], type: 'bug', title: 'Video evidence', description: 'x' });
+    const ref = r.json.ref;
+    const mp4 = new Uint8Array(4096);
+    mp4.set([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]); // ....ftypisom
+    for (let n = 12; n < mp4.length; n++) mp4[n] = n % 251;
+    const mov = mp4.slice();
+    mov.set([0x71, 0x74, 0x20, 0x20], 8); // ftyp 'qt  '
+    const webm = Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3, 4]);
+    expect((await upload(t.reporter, ref, mp4, 'clip.mp4', 'video/mp4')).status).toBe(201);
+    expect((await upload(t.reporter, ref, mov, 'clip.mov', 'video/quicktime')).status).toBe(201);
+    expect((await upload(t.reporter, ref, webm, 'clip.webm', 'video/webm')).status).toBe(201);
+    // A file that merely claims to be a video is refused.
+    expect((await upload(t.reporter, ref, new TextEncoder().encode('not really a video'), 'x.mp4', 'video/mp4')).status).toBe(415);
+
+    const d = await api(t.reporter, 'GET', `/issues/${ref}`);
+    expect(d.json.attachments.map((a: { content_type: string }) => a.content_type)).toEqual(['video/mp4', 'video/quicktime', 'video/webm']);
+    const id = d.json.attachments[0].id;
+    const part = await call(`/api/attachments/${id}`, { cookie: t.reporter, headers: { range: 'bytes=100-199' } });
+    expect(part.status).toBe(206);
+    expect(part.headers.get('content-range')).toBe('bytes 100-199/4096');
+    expect(new Uint8Array(await part.arrayBuffer())).toEqual(mp4.slice(100, 200));
+
+    // The queue shows who submitted each ticket.
+    const list = await api(t.reporter, 'GET', `/issues?q=${ref}`);
+    expect(list.json.items[0].submitted_by_email).toBe(t.emails.reporterEmail);
+  });
+
   it('respects an admin-configured screenshot limit', async () => {
     await api(admin, 'PUT', '/admin/settings', { max_screenshots: 2 });
     const r = await api(admin, 'POST', '/issues', { company_id: co['SFR'], application_id: ap['CoProjecta'], type: 'bug', title: 'Limit', description: 'x' });

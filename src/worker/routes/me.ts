@@ -3,7 +3,7 @@ import { getSettings } from '../issues-lib';
 
 export const meRoutes = newRouter();
 
-const PUBLIC_SETTINGS = ['app_name', 'max_screenshots', 'max_screenshot_bytes', 'logo_light_url', 'logo_dark_url', 'favicon_url', 'video_enabled'];
+const PUBLIC_SETTINGS = ['app_name', 'max_screenshots', 'max_screenshot_bytes', 'logo_light_url', 'logo_dark_url', 'favicon_url', 'video_enabled', 'max_video_bytes'];
 
 meRoutes.get('/', async (c) => {
   const access = c.var.access;

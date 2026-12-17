@@ -97,7 +97,7 @@ function Apps({ o, refresh }: { o: O; refresh: () => void }) {
                   </td>
                 </tr>
               ) : (
-                <tr>
+                <tr class="clickable" onClick={() => setEditing(a.id)} title="Click to edit">
                   <td>
                     <strong>{a.name}</strong>
                     <div class="muted small">{a.description}</div>
@@ -107,7 +107,7 @@ function Apps({ o, refresh }: { o: O; refresh: () => void }) {
                   <td>{gh ? `${gh.repo_owner}/${gh.repo_name}` : <span class="muted">Not connected</span>}</td>
                   <td>{a.active ? 'Active' : <span class="muted">Deactivated</span>}</td>
                   <td>
-                    <button class="btn btn-sm" onClick={() => setEditing(a.id)}>
+                    <button class="btn btn-sm" onClick={(e) => (e.stopPropagation(), setEditing(a.id))}>
                       Edit
                     </button>
                   </td>
@@ -349,7 +349,7 @@ function Users({ o, me, refresh }: { o: O; me: Me; refresh: () => void }) {
             {o.users.map((u: O) => {
               const grants = o.grants.filter((g: O) => g.user_id === u.id);
               return [
-                <tr>
+                <tr class="clickable" onClick={() => setOpen(open === u.id ? null : u.id)} title="Click to manage">
                   <td>
                     <strong>{u.display_name || u.email}</strong>
                     <div class="muted small">{u.email}</div>
@@ -366,7 +366,7 @@ function Users({ o, me, refresh }: { o: O; me: Me; refresh: () => void }) {
                   </td>
                   <td class="small">{u.is_admin ? 'All companies and apps' : `${grants.length} grant${grants.length === 1 ? '' : 's'}`}</td>
                   <td>
-                    <button class="btn btn-sm" onClick={() => setOpen(open === u.id ? null : u.id)} aria-expanded={open === u.id}>
+                    <button class="btn btn-sm" onClick={(e) => (e.stopPropagation(), setOpen(open === u.id ? null : u.id))} aria-expanded={open === u.id}>
                       Manage
                     </button>
                   </td>
@@ -526,10 +526,10 @@ function Settings({ o, refresh }: { o: O; refresh: () => void }) {
         <input type="text" value={v.app_name} onInput={set('app_name')} />
       </Field>
       <div class="grid2">
-        <Field label="Screenshots per ticket" hint="Proposed default 10 (pending approval)">
+        <Field label="Pictures and videos per ticket" hint="Default 10">
           <input type="number" min={1} max={50} value={v.max_screenshots} onInput={set('max_screenshots')} />
         </Field>
-        <Field label="Max size per screenshot (MB)" hint="Provisional limit 2 MB">
+        <Field label="Max size per picture (MB)" hint="Default 2 MB">
           <input type="number" min={0.1} max={25} step={0.1} value={v.max_mb} onInput={set('max_mb')} />
         </Field>
       </div>
@@ -542,7 +542,7 @@ function Settings({ o, refresh }: { o: O; refresh: () => void }) {
       <Field label="Favicon">
         <input type="text" value={v.favicon_url} onInput={set('favicon_url')} />
       </Field>
-      <p class="muted small">Short video clips are pending approval and are not enabled.</p>
+      <p class="muted small">Short video clips (MP4, MOV, WebM) are enabled, up to {Number(s.max_video_bytes || 52428800) / 1048576} MB each.</p>
       <div>
         <button class="btn btn-navy">Save settings</button>
       </div>

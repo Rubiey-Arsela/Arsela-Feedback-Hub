@@ -46,8 +46,10 @@ async function commit(c: Context<AppEnv>, stmts: D1PreparedStatement[], jobs: Jo
 const LIST_SELECT = `SELECT i.id, i.ref, i.type, i.title, i.area, i.status, i.priority, i.target_date, i.created_at, i.updated_at, i.archived_at,
   i.company_id, i.application_id, i.assignee_id, i.tester_id, i.triage_owner_id,
   c.name AS company_name, a.name AS app_name, ua.display_name AS assignee_name, ua.email AS assignee_email,
-  ut.display_name AS tester_name, uo.display_name AS triage_owner_name
+  ut.display_name AS tester_name, uo.display_name AS triage_owner_name,
+  us.display_name AS submitted_by_name, us.email AS submitted_by_email, i.raised_by_name, i.raised_by_email
   FROM issues i JOIN companies c ON c.id = i.company_id JOIN applications a ON a.id = i.application_id
+  JOIN users us ON us.id = i.submitted_by_id
   LEFT JOIN users ua ON ua.id = i.assignee_id LEFT JOIN users ut ON ut.id = i.tester_id LEFT JOIN users uo ON uo.id = i.triage_owner_id`;
 
 const intOrNull = (v: string | undefined) => (v && /^\d+$/.test(v) ? Number(v) : null);

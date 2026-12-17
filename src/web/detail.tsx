@@ -111,18 +111,22 @@ function IssueBody({ me, d, reload }: { me: Me; d: D; reload: () => void }) {
 
       <Actions me={me} d={d} reload={reload} />
 
-      <Section title={`Screenshots (${d.attachments.length})`}>
+      <Section title={`Pictures and videos (${d.attachments.length})`}>
         {d.attachments.length > 0 && (
           <div class="thumbs">
-            {d.attachments.map((a: D) => (
-              <button class="thumb" onClick={() => setLightbox({ src: `/api/attachments/${a.id}`, alt: a.filename })} aria-label={`View ${a.filename} full size`}>
-                <img src={`/api/attachments/${a.id}`} alt={a.filename} loading="lazy" />
-              </button>
-            ))}
+            {d.attachments.map((a: D) =>
+              String(a.content_type).startsWith('video/') ? (
+                <video class="thumb-video" src={`/api/attachments/${a.id}`} controls playsInline preload="metadata" aria-label={a.filename} />
+              ) : (
+                <button class="thumb" onClick={() => setLightbox({ src: `/api/attachments/${a.id}`, alt: a.filename })} aria-label={`View ${a.filename} full size`}>
+                  <img src={`/api/attachments/${a.id}`} alt={a.filename} loading="lazy" />
+                </button>
+              ),
+            )}
           </div>
         )}
         {p.attach && <AddScreenshots me={me} issueRef={i.ref} existing={d.attachments.length} onDone={reload} />}
-        {!d.attachments.length && !p.attach && <p class="muted small">No screenshots.</p>}
+        {!d.attachments.length && !p.attach && <p class="muted small">No pictures or videos.</p>}
       </Section>
 
       {i.github_connected || d.github_links.length ? <GitHubSection d={d} reload={reload} /> : null}
@@ -203,7 +207,7 @@ function describeHistory(h: D): string {
     case 'triage_owner':
       return `handed off triage from ${v(h.old_value)} to ${v(h.new_value)}`;
     case 'attachment':
-      return `added screenshot ${h.new_value}`;
+      return `added ${h.new_value}`;
     case 'archived':
       return 'archived this issue';
     case 'github':
@@ -503,7 +507,7 @@ function ReasonForm(props: { label: string; submit: string; busy: boolean; onCan
 
 function AddScreenshots({ me, issueRef, existing, onDone }: { me: Me; issueRef: string; existing: number; onDone: () => void }) {
   const max = Number(me.settings.max_screenshots) || 10;
-  const up = useUploads(max, Number(me.settings.max_screenshot_bytes) || 2097152, existing);
+  const up = useUploads(max, Number(me.settings.max_screenshot_bytes) || 2097152, existing, Number(me.settings.max_video_bytes) || 50 * 1024 * 1024);
   const [busy, setBusy] = useState(false);
   const pending = up.items.filter((x) => x.state === 'queued' || x.state === 'error').length;
   return (
@@ -519,7 +523,7 @@ function AddScreenshots({ me, issueRef, existing, onDone }: { me: Me; issueRef: 
               const failed = await up.uploadAll(issueRef);
               setBusy(false);
               if (!failed) {
-                toast('Screenshots uploaded');
+                toast('Uploaded');
                 up.setItems([]);
                 onDone();
               }

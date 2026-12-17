@@ -90,7 +90,7 @@ test.describe('reporting and triage', () => {
       { name: 'two.png', mimeType: 'image/png', buffer: PNG },
       { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('nope') },
     ]);
-    await expect(dialog.getByText('Not a PNG or JPEG image')).toBeVisible();
+    await expect(dialog.getByText(/Use a PNG or JPEG picture/)).toBeVisible();
     await dialog.getByRole('button', { name: 'Remove notes.txt' }).click();
 
     if (isPhone(info.project.name)) {
@@ -117,7 +117,7 @@ test.describe('reporting and triage', () => {
     await row.click();
     await expect(page).toHaveURL(new RegExp(`/issues/${ref}`));
     const panel = page.getByRole('dialog', { name: title });
-    await expect(panel.getByRole('heading', { name: 'Screenshots (2)' })).toBeVisible();
+    await expect(panel.getByRole('heading', { name: 'Pictures and videos (2)' })).toBeVisible();
     await panel.getByRole('button', { name: /View one.png full size/ }).click();
     await expect(page.getByRole('dialog', { name: 'one.png' })).toBeVisible();
     await page.keyboard.press('Escape');

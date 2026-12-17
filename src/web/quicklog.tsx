@@ -31,7 +31,8 @@ export function QuickLog({ me, onClose, onSaved }: { me: Me; onClose: () => void
   const [savedRef, setSavedRef] = useState<string | null>(null);
   const maxCount = Number(me.settings.max_screenshots) || 10;
   const maxBytes = Number(me.settings.max_screenshot_bytes) || 2097152;
-  const up = useUploads(maxCount, maxBytes);
+  const maxVideo = Number(me.settings.max_video_bytes) || 50 * 1024 * 1024;
+  const up = useUploads(maxCount, maxBytes, 0, maxVideo);
 
   const apps = useMemo(() => {
     const ids = reportable.filter((c) => c.company_id === f.company_id).map((c) => c.application_id);
@@ -44,7 +45,7 @@ export function QuickLog({ me, onClose, onSaved }: { me: Me; onClose: () => void
     e?.preventDefault();
     setErr('');
     if (savedRef) {
-      // Ticket already saved; only retry the failed screenshots.
+      // Ticket already saved; only retry the failed uploads.
       const failed = await up.uploadAll(savedRef);
       if (!failed) finish(savedRef);
       return;
@@ -60,7 +61,7 @@ export function QuickLog({ me, onClose, onSaved }: { me: Me; onClose: () => void
       setSavedRef(r.ref);
       const failed = await up.uploadAll(r.ref);
       if (failed) {
-        setErr(`${r.ref} was saved, but ${failed} screenshot${failed > 1 ? 's' : ''} did not upload. Retry them below or close and add them later.`);
+        setErr(`${r.ref} was saved, but ${failed} file${failed > 1 ? 's' : ''} did not upload. Retry them below or close and add them later.`);
       } else finish(r.ref);
     } catch (e2) {
       setErr(e2 instanceof ApiError ? e2.message : 'Could not save. Check your connection and try again.');
@@ -144,9 +145,9 @@ export function QuickLog({ me, onClose, onSaved }: { me: Me; onClose: () => void
         </fieldset>
 
           <div>
-            <span style={{ fontWeight: 600, color: 'var(--navy)', fontSize: '.9rem' }}>Screenshots</span>
+            <span style={{ fontWeight: 600, color: 'var(--navy)', fontSize: '.9rem' }}>Pictures and videos</span>
             <p class="muted small" style={{ margin: '.2rem 0 .5rem' }}>
-              PNG or JPEG, up to {maxCount}, {(maxBytes / 1048576).toFixed(0)} MB each. Please blur or crop out personal or sensitive information first.
+              Up to {maxCount} files. Pictures (PNG or JPEG) up to {(maxBytes / 1048576).toFixed(0)} MB, short videos (MP4, MOV or WebM) up to {(maxVideo / 1048576).toFixed(0)} MB. Please blur or crop out personal or sensitive information first.
             </p>
             <FilePickerButton onFiles={up.add} disabled={busy} />
             <UploadList items={up.items} onRemove={up.remove} onRetry={savedRef ? (it) => up.uploadOne(savedRef, it) : undefined} />

@@ -63,6 +63,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--blue); outline: 
 .topbar-inner { max-width: 1400px; margin: 0 auto; display: flex; align-items: center; gap: 1rem; padding: .6rem 1rem; }
 .brand { display: flex; align-items: center; gap: .75rem; text-decoration: none; color: var(--navy); }
 .brand img { height: 30px; width: auto; }
+.brand .logo-icon { display: none; height: 34px; }
 .brand .app-name { font-weight: 700; font-size: 1.05rem; border-left: 1px solid var(--light-grey); padding-left: .75rem; }
 .nav { display: flex; gap: .25rem; }
 .nav a { padding: .4rem .7rem; border-radius: var(--radius); color: var(--cool-grey); text-decoration: none; font-weight: 600; }
@@ -73,6 +74,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--blue); outline: 
 main { max-width: 1400px; margin: 0 auto; padding: 1rem; }
 @media (max-width: 760px) {
   .brand .app-name { display: none; }
+  .brand .logo-full { display: none; }
+  .brand .logo-icon { display: block; }
   .usermenu .who { display: none; }
   main { padding: .75rem; }
 }
@@ -80,7 +83,7 @@ main { max-width: 1400px; margin: 0 auto; padding: 1rem; }
 /* ----- Sign-in ----- */
 .signin { min-height: 100dvh; display: grid; place-items: center; padding: 1.5rem; background: #fff url('/brand/data-wave.svg') no-repeat right bottom / min(900px, 120%) auto; }
 .signin-card { width: 100%; max-width: 420px; background: #fff; border: 1px solid var(--light-grey); border-radius: 12px; padding: 2rem; box-shadow: 0 10px 30px rgba(11,42,74,.06); }
-.signin-card img.logo { height: 48px; margin-bottom: 1.5rem; }
+.signin-card img.logo { width: 100%; max-width: 340px; height: auto; margin-bottom: 1rem; }
 .signin-card h1 { font-size: 1.6rem; }
 .signin-card .btn { width: 100%; min-height: 48px; margin-top: 1rem; }
 .notice { border-radius: var(--radius); padding: .7rem .85rem; font-size: .9rem; }
@@ -215,3 +218,13 @@ table.plain th { color: var(--cool-grey); font-size: .75rem; text-transform: upp
   .queue-head h1 { font-size: 1.25rem; }
 }
 .typefield { display: flex; flex-direction: column; gap: .3rem; }
+
+.thumb-video { width: 220px; max-width: 100%; aspect-ratio: 16 / 10; background: #000; border-radius: 8px; }
+.upload-item video { width: 40px; height: 40px; object-fit: cover; border-radius: 4px; background: #000; }
+
+.app-bar { display: flex; gap: .4rem; overflow-x: auto; padding: .1rem 0 .6rem; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.app-bar button { flex: none; border: 1px solid var(--light-grey); background: #fff; color: var(--navy); border-radius: 999px; padding: .45rem .9rem; font: inherit; font-weight: 600; font-size: .9rem; cursor: pointer; min-height: 40px; }
+.app-bar button:hover { border-color: var(--blue); }
+.app-bar button[aria-pressed=true] { background: var(--navy); border-color: var(--navy); color: #fff; }
+tr[data-ref], .issue-list button, .tile, .thumb, .clickable { cursor: pointer; }
+.clickable:hover td { background: var(--bg); }
