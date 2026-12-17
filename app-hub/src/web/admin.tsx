@@ -10,7 +10,7 @@ const ICONS: { key: string; label: string; src: string }[] = [
   { key: 'coprojecta', label: 'CoProjecta (temporary)', src: '/icons/coprojecta.svg' },
   { key: 'coordinatra', label: 'Coordinatra (temporary)', src: '/icons/coordinatra.svg' },
   { key: 'weekly-brief', label: 'Maida Vale Weekly Brief (temporary)', src: '/icons/weekly-brief.svg' },
-  { key: 'costentra', label: 'Costentra (temporary)', src: '/icons/costentra.svg' },
+  { key: 'costentra', label: 'Costentra (logo from its site)', src: '/icons/costentra.png' },
   { key: 'wirasafe', label: 'WiraSafe (temporary)', src: '/icons/wirasafe.svg' },
   { key: 'haqsatara', label: 'Haqsatara (temporary)', src: '/icons/haqsatara.svg' },
 ];

@@ -4,13 +4,13 @@ import type { Env } from './env';
 export const PLATFORMS = ['ios', 'android', 'windows', 'macos', 'web'] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
-/** Built-in icons. The Feedback Hub icon is its approved logo; the others are temporary until approved logos arrive. */
+/** Built-in icons. Feedback Hub's logo and Costentra's mark (from its own site) are real; the others are temporary until approved logos arrive. */
 export const BUILTIN_ICONS: Record<string, string> = {
   'feedback-hub': '/brand/feedback-hub-icon.png',
   coprojecta: '/icons/coprojecta.svg',
   coordinatra: '/icons/coordinatra.svg',
   'weekly-brief': '/icons/weekly-brief.svg',
-  costentra: '/icons/costentra.svg',
+  costentra: '/icons/costentra.png',
   wirasafe: '/icons/wirasafe.svg',
   haqsatara: '/icons/haqsatara.svg',
 };

@@ -30,7 +30,8 @@
 ### Icons
 
 - The **Feedback Hub** card uses its approved logo.
-- The others use **temporary, distinct icons** (`public/icons/*.svg`). The real app sites could not be reached from the build environment.
+- **Costentra** uses the hexagon mark cropped from the logo on its own site (`/static/costentra-logo.png`). Confirm it is the approved version.
+- The others use **temporary, distinct icons** (`public/icons/*.svg`). Their sites offer no usable logo: CoProjecta's icon is the generic Arsela "A" mark, Maida Vale Weekly Brief only has a 16-pixel favicon, and Coordinatra publishes none.
 - To use the real logos, upload each approved logo in `/admin` → Edit → *Upload approved logo*. No code change is needed.
 
 ## Testing on 17 Dec 2026 (local, Chromium)
@@ -64,17 +65,17 @@
 **Not tested yet:**
 
 - Real Safari on an iPhone and real Android devices (only emulated in Chromium).
-- The real app destinations, which were not reachable from the build environment.
+- Signing in to the listed apps. Each destination was fetched on 17 Dec 2026 and loaded (HTTP 200): CoProjecta, Coordinatra, Maida Vale Weekly Brief (redirects to its sign-in page) and Costentra. WiraSafe's host was not on this environment's allowed list, so it was not checked.
 - The App Hub against the live Feedback Hub database (a local stand-in with the same columns was used).
 
 ## Confirm before launch
 
 1. **Haqsatara:** launch URL and short description. Until then it shows as a placeholder card ("Link to be confirmed") with no link. Add them in `/admin`, or hide it.
-2. **Feedback Hub production URL.** Staging is set to the current live address, `https://arsela-feedback-hub.arsela.workers.dev/`. The SOW's `arsela-feedback-hub-staging.rubieysuhaimi.workers.dev` address no longer serves the app. When the company-domain address is approved, set `FEEDBACK_HUB_URL` for the environment and redeploy.
+2. **Feedback Hub production URL.** Staging is set to the current live address, `https://arsela-feedback-hub.arsela.workers.dev/`. The SOW's `arsela-feedback-hub-staging.rubieysuhaimi.workers.dev` address did not respond when checked on 17 Dec 2026. When the company-domain address is approved, set `FEEDBACK_HUB_URL` for the environment and redeploy.
 3. **WiraSafe staff link.** It points to `https://whsapp-admin.pages.dev/`, which looks like the admin site. Confirm the link staff should use and update it in `/admin`.
 4. **Directory access.** `DIRECTORY_ACCESS` is `open`: the app list is visible to anyone with the link, and each app still asks for its own sign-in. Set it to `signed_in` if only signed-in staff should see the list.
 5. **Feedback Hub app list.** Each listed app should be selectable by its intended users in Feedback Hub (SOW requirement; it is managed in Feedback Hub).
-6. **Approved logos** for CoProjecta, Coordinatra, Maida Vale Weekly Brief, Costentra, WiraSafe and Haqsatara.
+6. **Approved logos** for CoProjecta, Coordinatra, Maida Vale Weekly Brief, WiraSafe and Haqsatara, and confirmation of Costentra's.
 7. **Install options.** Add and tick each one only once its store link, download or instructions have been checked.
 8. **Each production destination URL** in the initial list (all are currently `*.pages.dev` addresses).
 9. **If Feedback Hub moves to Microsoft 365 sign-in,** the App Hub needs the same sign-in added. It currently accepts Feedback Hub passwords only.
