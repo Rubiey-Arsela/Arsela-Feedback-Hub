@@ -1,5 +1,6 @@
 import { newRouter } from '../app';
 import { buildAuthorizeUrl, endSessionUrl, exchangeCode, identityFromClaims, oidcConfigured, verifyIdToken } from '../auth/oidc';
+import { passwordSignInEnabled } from '../auth/password';
 import { createSession, destroySession, resolveAccount } from '../auth/session';
 import { HttpError, nowIso, randomToken, safeReturnTo } from '../util';
 
@@ -12,7 +13,12 @@ function clientIp(req: Request) {
 }
 
 authRoutes.get('/config', (c) =>
-  c.json({ configured: oidcConfigured(c.env), providerLabel: c.env.OIDC_PROVIDER_LABEL || 'single sign-on', environment: c.env.ENVIRONMENT }),
+  c.json({
+    configured: oidcConfigured(c.env),
+    providerLabel: c.env.OIDC_PROVIDER_LABEL || 'single sign-on',
+    environment: c.env.ENVIRONMENT,
+    passwordSignIn: passwordSignInEnabled(c.env),
+  }),
 );
 
 authRoutes.get('/login', async (c) => {

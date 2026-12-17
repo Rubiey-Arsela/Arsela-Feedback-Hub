@@ -46,10 +46,19 @@ test.describe('sign-in, access and sign-out', () => {
     expect(await page.evaluate(() => fetch('/api/me').then((r) => r.status))).toBe(401);
   });
 
-  test('a matching-domain address that was not invited is refused', async ({ page }) => {
+  test('a company-domain address signs up as staff (never admin); other domains are refused', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('link', { name: /Sign in/ }).click();
-    await page.getByPlaceholder('someone@example.test').fill('admin@arselaresources.com.au');
+    await page.getByPlaceholder('someone@example.test').fill('new.person@arselaresources.com.au');
+    await page.getByRole('button', { name: 'Sign in with the email above' }).click();
+    await expect(page.getByRole('heading', { name: 'Feedback queue' })).toBeVisible();
+    const me = await page.evaluate(() => fetch('/api/me').then((r) => r.json()));
+    expect(me.user.is_admin).toBe(false);
+    expect(await page.evaluate(() => fetch('/api/admin/overview').then((r) => r.status))).toBe(403);
+    await page.evaluate(() => fetch('/auth/logout', { method: 'POST', headers: { 'x-requested-with': 'feedback-hub' } }));
+    await page.goto('/');
+    await page.getByRole('link', { name: /Sign in/ }).click();
+    await page.getByPlaceholder('someone@example.test').fill('someone@gmail.com');
     await page.getByRole('button', { name: 'Sign in with the email above' }).click();
     await expect(page.getByRole('alert')).toContainText('has not been given access');
   });
@@ -153,16 +162,30 @@ test.describe('reporting and triage', () => {
   test('dashboard counts open the matching list and keep the company filter', async ({ page }) => {
     await signIn(page, 'keithsymondson@arselaresources.com.au');
     await expect(page.getByRole('heading', { name: 'Feedback queue' })).toBeVisible();
-    const filters = page.getByRole('combobox', { name: 'Company' });
-    if (isPhone(test.info().project.name)) await page.getByRole('button', { name: 'Filters' }).click();
+    // Search, Company, Application and Status stay visible on every screen size.
+    for (const name of ['Company', 'Application', 'Status']) await expect(page.getByRole('combobox', { name })).toBeVisible();
+    await expect(page.getByRole('searchbox')).toBeVisible();
     const dash = page.waitForResponse((r) => /\/api\/issues\/dashboard\?company=\d+/.test(r.url()));
-    await filters.selectOption({ label: 'SFR' });
-    const count = (await (await dash).json()).counts.bugs as number;
+    await page.getByRole('combobox', { name: 'Company' }).selectOption({ label: 'SFR' });
+    const counts = (await (await dash).json()).counts as Record<string, number>;
+    // Four headline counts reflect the company filter.
+    await expect(page.getByTestId('tile-open').locator('.n')).toHaveText(String(counts.open));
+    await expect(page.getByTestId('tile-critical').locator('.n')).toHaveText(String(counts.critical));
+    // Bug/feature counts live in the expandable summary.
+    await page.getByRole('button', { name: 'Full summary' }).click();
     const tile = page.getByTestId('tile-bugs');
-    await expect(tile.locator('.n')).toHaveText(String(count));
+    await expect(tile.locator('.n')).toHaveText(String(counts.bugs));
     await tile.click();
     await expect(page).toHaveURL(/type=bug/);
     await expect(page).toHaveURL(/company=\d+/);
-    await expect(page.locator('.pager')).toContainText(`of ${count}`);
+    await expect(page.locator('.pager')).toContainText(`of ${counts.bugs}`);
+    // Active filter chips, then Clear all.
+    await expect(page.getByRole('button', { name: /Remove filter Company: SFR/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Clear all' }).click();
+    await expect(page.getByRole('button', { name: /Remove filter/ })).toHaveCount(0);
+    // Type and friends are under More filters.
+    await page.getByRole('button', { name: /More filters/ }).click();
+    await page.getByRole('combobox', { name: 'Priority' }).selectOption({ label: 'Critical' });
+    await expect(page).toHaveURL(/priority=critical/);
   });
 });

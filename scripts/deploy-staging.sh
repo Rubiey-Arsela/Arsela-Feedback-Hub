@@ -51,10 +51,10 @@ npm run build:web --silent
 npx wrangler d1 migrations apply feedback-hub-staging --env staging --remote
 node scripts/gen-fixtures.mjs --review > fixtures/synthetic-review.sql
 N=$(npx wrangler d1 execute feedback-hub-staging --env staging --remote --json --command "SELECT COUNT(*) AS n FROM issues" 2>/dev/null | node -e 'try{console.log(JSON.parse(require("fs").readFileSync(0))[0].results[0].n)}catch{console.log(-1)}')
-if [ "$N" = "0" ]; then
+if [ "$N" = "0" ] && [ "${LOAD_SYNTHETIC:-0}" = "1" ]; then
   npx wrangler d1 execute feedback-hub-staging --env staging --remote --file fixtures/synthetic-review.sql
 else
-  echo "Synthetic data already loaded ($N tickets); skipping."
+  echo "Not loading synthetic data (set LOAD_SYNTHETIC=1 to load it into an empty staging database)."
 fi
 
 # Workers Static Assets uploads use their own Authorization header, which a credential-injecting proxy
@@ -69,14 +69,15 @@ fi
 npx wrangler deploy --env staging "${CONFIG[@]}"
 
 # Review sign-in secrets: generated here, sent straight to Cloudflare, never written to disk or git.
-if ! npx wrangler secret list --env staging "${CONFIG[@]}" 2>/dev/null | grep -q REVIEW_IDP_PRIVATE_KEY; then
+if [ "${REVIEW_SIGNIN:-0}" = "1" ] && ! npx wrangler secret list --env staging "${CONFIG[@]}" 2>/dev/null | grep -q REVIEW_IDP_PRIVATE_KEY; then
   node -e 'const{generateKeyPairSync}=require("crypto");const{privateKey}=generateKeyPairSync("rsa",{modulusLength:2048});process.stdout.write(JSON.stringify(privateKey.export({format:"jwk"})))' \
     | npx wrangler secret put REVIEW_IDP_PRIVATE_KEY --env staging "${CONFIG[@]}"
   node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("base64url"))' \
     | npx wrangler secret put OIDC_CLIENT_SECRET --env staging "${CONFIG[@]}"
 fi
 
-code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/review-idp/.well-known/openid-configuration" || true)
-echo "Review sign-in check: HTTP $code"
+code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/auth/config" || true)
+echo "Sign-in config check: HTTP $code"
 echo
-echo "Review link: $BASE"
+echo "Staging link: $BASE"
+echo "Password sign-in needs the INITIAL_PASSWORD secret once: npx wrangler secret put INITIAL_PASSWORD --env staging"

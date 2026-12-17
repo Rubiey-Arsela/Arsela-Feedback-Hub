@@ -22,6 +22,9 @@ export interface Env {
   REVIEW_SIGNIN?: string;
   /** Email domains whose verified users may sign themselves up as staff: "domain=Company,...". */
   SIGNUP_DOMAINS?: string;
+  /** Interim: "on" enables email + password sign-in. INITIAL_PASSWORD is a Worker secret. */
+  PASSWORD_SIGNIN?: string;
+  INITIAL_PASSWORD?: string;
   /** Only for providers that verify every email before issuing a token (Cloudflare Access one-time PIN). */
   OIDC_EMAILS_ALWAYS_VERIFIED?: string;
   REVIEW_IDP_PRIVATE_KEY?: string;
@@ -40,6 +43,7 @@ export interface UserRow {
   idp_issuer: string | null;
   idp_subject: string | null;
   verified_at: string | null;
+  must_change_password?: number;
   last_login_at: string | null;
   created_at: string;
 }

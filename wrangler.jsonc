@@ -52,7 +52,9 @@
         "OIDC_CLIENT_ID": "feedback-hub-review",
         "OIDC_PROVIDER_LABEL": "review test accounts",
         "OIDC_ALLOWED_TENANT_ID": "",
-        "REVIEW_SIGNIN": "on",
+        "REVIEW_SIGNIN": "off",
+        // Interim email + password sign-in; the starting password is the INITIAL_PASSWORD secret.
+        "PASSWORD_SIGNIN": "on",
         "BOOTSTRAP_ADMIN_EMAILS": "rubieysuhaimi@arselaresources.com.au,keithsymondson@arselaresources.com.au",
         "SIGNUP_DOMAINS": "arselaresources.com.au=Arsela Resources,maidavale.com.my=Maida Vale,meridienone.ai=Meridien One,sfr.com.my=SFR",
         "SESSION_TTL_HOURS": "12",

@@ -78,7 +78,7 @@ export function fmtDate(iso: string | null | undefined, withTime = false): strin
 }
 
 export interface Me {
-  user: { id: number; email: string; display_name: string; is_admin: boolean; home_company_id: number | null };
+  user: { id: number; email: string; display_name: string; is_admin: boolean; home_company_id: number | null; must_change_password?: boolean };
   settings: Record<string, string>;
   companies: { id: number; name: string; active: number }[];
   applications: { id: number; name: string; description: string; active: number }[];

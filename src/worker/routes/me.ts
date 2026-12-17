@@ -32,7 +32,7 @@ meRoutes.get('/', async (c) => {
   const appIds = new Set(combos.map((x) => x.application_id));
   const allRoles = new Set(access.grants.map((g) => g.role));
   return c.json({
-    user: { id: u.id, email: u.email, display_name: u.display_name, is_admin: access.isAdmin, home_company_id: u.home_company_id },
+    user: { id: u.id, email: u.email, display_name: u.display_name, is_admin: access.isAdmin, home_company_id: u.home_company_id, must_change_password: !!u.must_change_password },
     settings: Object.fromEntries(PUBLIC_SETTINGS.map((k) => [k, settings[k] ?? ''])),
     companies: (companies.results as { id: number }[]).filter((x) => access.isAdmin || companyIds.has(x.id)),
     applications: (apps.results as { id: number }[]).filter((x) => access.isAdmin || appIds.has(x.id)),

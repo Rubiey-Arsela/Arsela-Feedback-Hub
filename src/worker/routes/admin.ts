@@ -168,6 +168,7 @@ adminRoutes.patch('/users/:id', async (c) => {
       is_admin: z.boolean().optional(),
       deactivated: z.boolean().optional(),
       reset_identity: z.literal(true).optional(),
+      reset_password: z.literal(true).optional(),
     }),
     await json(c),
   );
@@ -182,9 +183,10 @@ adminRoutes.patch('/users/:id', async (c) => {
   if (input.deactivated === true) sets.push(`status = 'deactivated'`);
   if (input.deactivated === false) sets.push(`status = CASE WHEN idp_subject IS NULL THEN 'invited' ELSE 'active' END`);
   if (input.reset_identity) sets.push(`idp_issuer = NULL, idp_subject = NULL, verified_at = NULL, status = CASE WHEN status = 'deactivated' THEN status ELSE 'invited' END`);
+  if (input.reset_password) sets.push('password_hash = NULL, must_change_password = 0');
   if (!sets.length) return c.json({ ok: true });
   await c.env.DB.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).bind(...binds, id).run();
-  if (input.deactivated || input.reset_identity || input.is_admin === false) await destroyAllSessionsForUser(c.env, id);
+  if (input.deactivated || input.reset_identity || input.reset_password || input.is_admin === false) await destroyAllSessionsForUser(c.env, id);
   await audit(c, 'user.update', { id, ...input });
   return c.json({ ok: true });
 });

@@ -18,6 +18,10 @@ export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   const s = await readSessionUser(c);
   if (!s) throw new HttpError(401, 'Sign in required', 'unauthenticated');
   c.set('user', s.user);
+  // Someone still on the starting password may only load their profile until they choose their own.
+  if (s.user.must_change_password && !(c.req.method === 'GET' && c.req.path === '/api/me')) {
+    throw new HttpError(403, 'Choose your own password to continue.', 'password_change_required');
+  }
   c.set('access', await Access.load(c.env, s.user));
   await next();
 });

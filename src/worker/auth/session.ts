@@ -16,9 +16,10 @@ function cookieName(c: Context) {
   return isHttps(c) ? `__Host-${SESSION_COOKIE}` : SESSION_COOKIE;
 }
 
-export async function createSession(c: Context<AppEnv>, userId: number): Promise<void> {
+export async function createSession(c: Context<AppEnv>, userId: number, opts: { remember?: boolean } = {}): Promise<void> {
   const token = randomToken(32);
-  const ttlHours = Math.max(1, Number(c.env.SESSION_TTL_HOURS) || 12);
+  // "Keep me signed in": 30 days on this device; otherwise the normal session length.
+  const ttlHours = opts.remember ? 30 * 24 : Math.max(1, Number(c.env.SESSION_TTL_HOURS) || 12);
   const now = new Date();
   const expires = new Date(now.getTime() + ttlHours * 3600_000);
   await c.env.DB.prepare('INSERT INTO sessions (id_hash, user_id, created_at, expires_at, last_seen_at, user_agent) VALUES (?, ?, ?, ?, ?, ?)')

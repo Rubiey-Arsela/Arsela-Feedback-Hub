@@ -3,14 +3,18 @@ import { api, ApiError, CHANNEL_LABEL, type Me } from './api';
 import { Field, Modal, toast } from './ui';
 import { FilePickerButton, UploadList, useUploads } from './uploads';
 
-export function QuickLog({ me, onClose, onSaved }: { me: Me; onClose: () => void; onSaved: (ref: string) => void }) {
+export function QuickLog({ me, onClose, onSaved, queueCompany, queueApp }: { me: Me; onClose: () => void; onSaved: (ref: string) => void; queueCompany?: string; queueApp?: string }) {
   const reportable = me.combos.filter((c) => c.can_report);
   const companyIds = [...new Set(reportable.map((c) => c.company_id))];
   const companies = me.companies.filter((c) => companyIds.includes(c.id));
-  const initialCompany = companies.length === 1 ? companies[0].id : me.user.home_company_id && companyIds.includes(me.user.home_company_id) ? me.user.home_company_id : 0;
+  // One company: use it. Several: use the queue's company filter when the user can report for it, otherwise ask.
+  const filterCompany = Number(queueCompany) || 0;
+  const initialCompany = companies.length === 1 ? companies[0].id : companyIds.includes(filterCompany) ? filterCompany : 0;
+  const filterApp = Number(queueApp) || 0;
+  const initialApp = initialCompany && reportable.some((c) => c.company_id === initialCompany && c.application_id === filterApp) ? filterApp : 0;
   const [f, setF] = useState({
     company_id: initialCompany,
-    application_id: 0,
+    application_id: initialApp,
     type: 'bug' as 'bug' | 'feature',
     title: '',
     description: '',
@@ -35,7 +39,8 @@ export function QuickLog({ me, onClose, onSaved }: { me: Me; onClose: () => void
   const up = useUploads(maxCount, maxBytes, 0, maxVideo);
 
   const apps = useMemo(() => {
-    const ids = reportable.filter((c) => c.company_id === f.company_id).map((c) => c.application_id);
+    // Before a company is chosen, offer every app the user can report on, so the field is always usable.
+    const ids = reportable.filter((c) => !f.company_id || c.company_id === f.company_id).map((c) => c.application_id);
     return me.applications.filter((a) => ids.includes(a.id));
   }, [f.company_id]);
   const set = (k: keyof typeof f) => (e: Event) => setF({ ...f, [k]: (e.target as HTMLInputElement).value });
@@ -107,7 +112,11 @@ export function QuickLog({ me, onClose, onSaved }: { me: Me; onClose: () => void
         <fieldset disabled={!!savedRef} style={{ border: 0, padding: 0, margin: 0 }} class="stack">
           <div class="grid2">
             <Field label="Reporting company" required>
-              <select value={f.company_id} onChange={(e) => setF({ ...f, company_id: Number((e.target as HTMLSelectElement).value), application_id: 0 })} name="company">
+              <select value={f.company_id} onChange={(e) => {
+                  const company_id = Number((e.target as HTMLSelectElement).value);
+                  const keep = reportable.some((c) => c.company_id === company_id && c.application_id === f.application_id);
+                  setF({ ...f, company_id, application_id: keep ? f.application_id : 0 });
+                }} name="company">
                 <option value={0}>Choose company…</option>
                 {companies.map((c) => (
                   <option value={c.id}>{c.name}</option>
@@ -115,7 +124,12 @@ export function QuickLog({ me, onClose, onSaved }: { me: Me; onClose: () => void
               </select>
             </Field>
             <Field label="Application" required>
-              <select value={f.application_id} onChange={(e) => setF({ ...f, application_id: Number((e.target as HTMLSelectElement).value) })} disabled={!f.company_id} name="application">
+              <select value={f.application_id} onChange={(e) => {
+                  const application_id = Number((e.target as HTMLSelectElement).value);
+                  // If only one of the user's companies uses this app, fill the company in too.
+                  const cos = [...new Set(reportable.filter((c) => c.application_id === application_id).map((c) => c.company_id))];
+                  setF({ ...f, application_id, company_id: f.company_id || (cos.length === 1 ? cos[0] : 0) });
+                }} name="application">
                 <option value={0}>Choose application…</option>
                 {apps.map((a) => (
                   <option value={a.id}>{a.name}</option>
