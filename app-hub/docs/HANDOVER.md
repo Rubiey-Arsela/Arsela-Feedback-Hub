@@ -27,6 +27,24 @@ Everyone sees every card. Whether a card shows "Open app" depends on who is sign
 - Links to apps a person can't open are not sent to their browser. **This is not yet a lock inside the apps themselves:** anyone who already knows an app's address can still go there and use that app's own sign-in. Making the apps check the App Hub ("Sign in with Arsela") is the next phase, and Keith's apps (Coordinatra, Costentra, WiraSafe, Haqsatara) need his changes for it.
 - Checked live after deploying: the database rules match the table above, signed-out visitors get only Feedback Hub's link, the People API refuses signed-out requests (401), and the page shows no errors on a laptop or a phone.
 
+## Sign in with Arsela (phase 2, started 17 Dec 2026)
+
+The App Hub is now a sign-in provider (OpenID Connect) for the listed apps, live at
+`https://arsela-app-hub.arsela.workers.dev/.well-known/openid-configuration`.
+
+- **How it works:** an app sends people to the App Hub to sign in. Anyone already signed in to the App Hub goes straight back with no password prompt. People who may not open that app (see the access table above) get a "You don't have access" page, and the app receives nothing.
+- **Access is checked again** when the app collects the sign-in and every time it asks who the person is. A block in **People and access** therefore applies at the app's next check.
+- **Turning it on for an app:** **Manage apps → Edit → Sign in with Arsela**. Enter the app's return address. The client ID and a one-time client secret are then shown for the app's developer.
+- **The signing key** is the Worker secret `OIDC_PRIVATE_JWK` (a private RSA key, set on 17 Dec 2026). Replacing it signs everyone out of connected apps the next time those apps check.
+- **email_verified is false** in what the App Hub sends. Feedback Hub's interim password sign-in does not prove that a person owns the inbox, because anyone with the shared starting password can claim an unused company address. Fix this (one-time email codes, or Microsoft 365) before relying on email domains for anything sensitive.
+
+| App | Status |
+| --- | --- |
+| CoProjecta | Code done and tested locally end to end. The live App Hub already has it registered, and CoProjecta's live secrets are set. **The live CoProjecta deploy is still waiting for approval.** The branch is `claude/vigilant-fermat-030cfu` in the coprojecta repo. Deploy with `npm run deploy` from that branch, then change CoProjecta's launch URL in the App Hub to `https://coprojecta.pages.dev/api/auth/arsela/start`, so the card signs people straight in. |
+| Beacon by Arsela, Maida Vale Weekly Brief | Not started |
+| Coordinatra, Costentra, WiraSafe, Haqsatara | Keith's apps: his changes are needed |
+| Arsela Feedback Hub | Stays the source of accounts for now (the App Hub reads its users), so it does not use Sign in with Arsela |
+
 An admin sign-in on the live site has not been tried yet: Rubiey or Keith should sign in at `/admin` with their Feedback Hub password.
 
 ## What was delivered
