@@ -80,7 +80,7 @@ passwordRoutes.post('/password', async (c) => {
     else mustChange = true;
   } else {
     const company = signupCompany(c.env, email);
-    if (!company) return fail('not_invited', 'Use your company email address (Arsela Resources, Maida Vale, Meridien One or SFR).');
+    if (!company) return fail('not_invited', 'Use your company email address. If it is not accepted, ask Rubiey or Keith for access.');
     if (!initialOk) return fail('invalid_credentials', 'Email or password is incorrect.');
     const co = await db.prepare('SELECT id FROM companies WHERE name = ? AND active = 1').bind(company).first<{ id: number }>();
     if (!co) return fail('not_invited', 'Your company is not active in Feedback Hub. Contact an admin.');

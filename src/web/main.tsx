@@ -88,7 +88,7 @@ function SignIn() {
           <p class="auth-sub">Sign in to log feedback, track fixes and confirm testing across Arsela's applications.</p>
           {help && (
             <div class="notice notice-info" role="status">
-              Staff at Arsela Resources, Maida Vale, Meridien One and SFR can sign in with their company email. Anyone else: ask Rubiey or Keith for access.
+              Sign in with your company email address. If it is not accepted, ask Rubiey or Keith for access.
             </div>
           )}
           {error && (
@@ -158,9 +158,6 @@ function SignIn() {
           <polyline points="0,330 120,250 230,280 340,170 450,190 600,80" />
           <circle cx="120" cy="250" r="5" /><circle cx="340" cy="170" r="5" /><circle cx="600" cy="80" r="5" />
         </svg>
-        <div class="auth-eyebrow">
-          <span class="dot" /> Arsela group · 4 companies · 8 applications
-        </div>
         <div class="auth-hero">
           <h2>
             From feedback
