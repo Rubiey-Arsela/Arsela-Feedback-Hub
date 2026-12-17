@@ -1,0 +1,28 @@
+{
+  "name": "arsela-feedback-hub",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build:web": "node scripts/build-web.mjs",
+    "dev": "npm run build:web && wrangler dev --env dev --port 8787",
+    "mock-idp": "node tools/mock-idp.mjs",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local --env dev",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "npm run build:web && playwright test --trace off"
+  },
+  "dependencies": {
+    "hono": "^5.0.3",
+    "preact": "^11.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.12.1",
+    "@cloudflare/workers-types": "^5.20261214.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.175.0"
+  }
+}

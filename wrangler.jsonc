@@ -1,0 +1,85 @@
+// Arsela Feedback Hub: Cloudflare Worker configuration.
+// Secrets (never commit): OIDC_CLIENT_SECRET, RESEND_API_KEY, GITHUB_APP_PRIVATE_KEY.
+// Set them with: wrangler secret put <NAME> --env <staging|production>
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "arsela-feedback-hub-dev",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/auth/*"]
+  },
+  // Top level = local development only. Uses the mock identity provider in tools/mock-idp.mjs.
+  "vars": {
+    "ENVIRONMENT": "development",
+    "APP_BASE_URL": "http://localhost:8787",
+    "OIDC_ISSUER": "http://localhost:8788",
+    "OIDC_CLIENT_ID": "feedback-hub-local",
+    "OIDC_PROVIDER_LABEL": "Local test sign-in",
+    "OIDC_ALLOWED_TENANT_ID": "",
+    "BOOTSTRAP_ADMIN_EMAILS": "rubieysuhaimi@arselaresources.com.au,keithsymondson@arselaresources.com.au",
+    "SESSION_TTL_HOURS": "12",
+    "EMAIL_MODE": "log",
+    "EMAIL_FROM": "Arsela Feedback Hub <feedback@example.test>",
+    "EMAIL_TEST_RECIPIENTS": "",
+    "GITHUB_APP_ID": "",
+    "GITHUB_API_BASE": "https://api.github.com"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "feedback-hub-dev", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  "r2_buckets": [{ "binding": "EVIDENCE", "bucket_name": "feedback-hub-evidence-dev" }],
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "env": {
+    "staging": {
+      "name": "arsela-feedback-hub-staging",
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "APP_BASE_URL": "https://REPLACE-staging-host",
+        "OIDC_ISSUER": "REPLACE: e.g. https://login.microsoftonline.com/<tenant-id>/v2.0",
+        "OIDC_CLIENT_ID": "REPLACE",
+        "OIDC_PROVIDER_LABEL": "Microsoft 365",
+        "OIDC_ALLOWED_TENANT_ID": "",
+        "BOOTSTRAP_ADMIN_EMAILS": "rubieysuhaimi@arselaresources.com.au,keithsymondson@arselaresources.com.au",
+        "SESSION_TTL_HOURS": "12",
+        "EMAIL_MODE": "redirect",
+        "EMAIL_FROM": "REPLACE: Arsela Feedback Hub <feedback@verified-arsela-domain>",
+        "EMAIL_TEST_RECIPIENTS": "REPLACE: comma-separated test inboxes",
+        "GITHUB_APP_ID": "",
+        "GITHUB_API_BASE": "https://api.github.com"
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "feedback-hub-staging", "database_id": "REPLACE-with-wrangler-d1-create-output", "migrations_dir": "migrations" }
+      ],
+      "r2_buckets": [{ "binding": "EVIDENCE", "bucket_name": "feedback-hub-evidence-staging" }],
+      "triggers": { "crons": ["*/5 * * * *"] }
+    },
+    "production": {
+      "name": "arsela-feedback-hub",
+      "vars": {
+        "ENVIRONMENT": "production",
+        "APP_BASE_URL": "https://REPLACE-production-host",
+        "OIDC_ISSUER": "REPLACE",
+        "OIDC_CLIENT_ID": "REPLACE",
+        "OIDC_PROVIDER_LABEL": "Microsoft 365",
+        "OIDC_ALLOWED_TENANT_ID": "",
+        "BOOTSTRAP_ADMIN_EMAILS": "rubieysuhaimi@arselaresources.com.au,keithsymondson@arselaresources.com.au",
+        "SESSION_TTL_HOURS": "12",
+        "EMAIL_MODE": "live",
+        "EMAIL_FROM": "REPLACE",
+        "EMAIL_TEST_RECIPIENTS": "",
+        "GITHUB_APP_ID": "",
+        "GITHUB_API_BASE": "https://api.github.com"
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "feedback-hub-production", "database_id": "REPLACE-with-wrangler-d1-create-output", "migrations_dir": "migrations" }
+      ],
+      "r2_buckets": [{ "binding": "EVIDENCE", "bucket_name": "feedback-hub-evidence-production" }],
+      "triggers": { "crons": ["*/5 * * * *"] }
+    }
+  }
+}

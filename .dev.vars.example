@@ -1,0 +1,5 @@
+# Copy to .dev.vars for local development. Never commit .dev.vars.
+# The local mock IdP (npm run mock-idp) accepts this placeholder client secret.
+OIDC_CLIENT_SECRET=local-mock-idp-secret
+# RESEND_API_KEY=   (leave unset locally; EMAIL_MODE=log records emails without sending)
+# GITHUB_APP_PRIVATE_KEY=
