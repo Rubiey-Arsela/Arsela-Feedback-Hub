@@ -222,7 +222,7 @@ tr[data-ref], .issue-list button, .tile, .thumb, .clickable { cursor: pointer; }
 
 /* ----- Simplified queue (Jira/Linear-style density) ----- */
 .counts { display: flex; gap: .5rem; align-items: stretch; flex-wrap: wrap; margin-bottom: .75rem; }
-.count { display: flex; align-items: baseline; gap: .45rem; background: #fff; border: 1px solid var(--light-grey); border-radius: 8px; padding: .4rem .75rem; cursor: pointer; font: inherit; min-height: 40px; }
+.count { text-align: left; display: flex; align-items: baseline; gap: .45rem; background: #fff; border: 1px solid var(--light-grey); border-radius: 8px; padding: .4rem .75rem; cursor: pointer; font: inherit; min-height: 40px; }
 .count:hover { border-color: var(--blue); }
 .count[aria-pressed=true] { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); background: #f4f8fe; }
 .count .n { font-size: 1.15rem; font-weight: 700; color: var(--navy); }
@@ -352,3 +352,4 @@ tr[data-ref], .issue-list button, .tile, .thumb, .clickable { cursor: pointer; }
   .auth-left { padding: 1.5rem 1.25rem; }
   .auth-logo { height: 30px; }
 }
+.auth-loading { min-height: 320px; }

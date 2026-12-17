@@ -23,7 +23,7 @@ if [ -z "$SUB" ]; then
   SUB="arsela-$(head -c3 /dev/urandom | od -An -tx1 | tr -d ' \n')"
   cf -X PUT "$API/accounts/$ACCOUNT_ID/workers/subdomain" --data "{\"subdomain\":\"$SUB\"}" >/dev/null
 fi
-BASE="https://arsela-feedback-hub-staging.$SUB.workers.dev"
+BASE="https://arsela-feedback-hub.$SUB.workers.dev"
 echo "Staging address: $BASE"
 
 DB_ID=$(cf "$API/accounts/$ACCOUNT_ID/d1/database?name=feedback-hub-staging" | node -e 'const j=JSON.parse(require("fs").readFileSync(0));const d=(j.result||[]).find(x=>x.name==="feedback-hub-staging");console.log(d?d.uuid:"")')

@@ -101,7 +101,9 @@ function SignIn() {
               You have been signed out.
             </div>
           )}
-          {cfg?.passwordSignIn ? (
+          {!cfg ? (
+            <div class="auth-loading" aria-busy="true" />
+          ) : cfg.passwordSignIn ? (
             <form class="auth-form" onSubmit={submit} noValidate>
               <label class="auth-field">
                 <span>Email address</span>

@@ -37,18 +37,19 @@
   "triggers": { "crons": ["*/5 * * * *"] },
   "env": {
     "staging": {
-      "name": "arsela-feedback-hub-staging",
+      "name": "arsela-feedback-hub",
       "account_id": "15a07465da5c8e32bb9fb326e5336782",
-      // Staging is served on the free workers.dev address (decision 17 Dec 2026).
+      // The live Arsela Feedback Hub, on the free workers.dev address (owner decision 17 Dec 2026).
+      // Email stays in "log" mode (nothing is sent) until Resend is configured.
       "workers_dev": true,
       "preview_urls": false,
       "vars": {
-        "ENVIRONMENT": "staging",
-        "APP_BASE_URL": "https://arsela-feedback-hub-staging.rubieysuhaimi.workers.dev",
+        "ENVIRONMENT": "production",
+        "APP_BASE_URL": "https://arsela-feedback-hub.rubieysuhaimi.workers.dev",
         // Review stage: built-in review sign-in with synthetic @example.test accounts (see src/worker/auth/review-idp.ts).
         // To switch to Microsoft 365: set OIDC_ISSUER to https://login.microsoftonline.com/<tenant-id>/v2.0,
         // OIDC_CLIENT_ID to the Entra client ID, REVIEW_SIGNIN to "off", and replace the OIDC_CLIENT_SECRET secret.
-        "OIDC_ISSUER": "https://arsela-feedback-hub-staging.rubieysuhaimi.workers.dev/review-idp",
+        "OIDC_ISSUER": "https://arsela-feedback-hub.rubieysuhaimi.workers.dev/review-idp",
         "OIDC_CLIENT_ID": "feedback-hub-review",
         "OIDC_PROVIDER_LABEL": "review test accounts",
         "OIDC_ALLOWED_TENANT_ID": "",
@@ -66,7 +67,7 @@
         "GITHUB_API_BASE": "https://api.github.com"
       },
       "d1_databases": [
-        { "binding": "DB", "database_name": "feedback-hub-staging", "database_id": "f169e12b-368b-499e-9d88-5a4fa1dc32d0", "migrations_dir": "migrations" }
+        { "binding": "DB", "database_name": "feedback-hub-staging", "database_id": "424abd35-9783-45bb-befd-49ed4f7ed476", "migrations_dir": "migrations" }
       ],
       "r2_buckets": [{ "binding": "EVIDENCE", "bucket_name": "feedback-hub-evidence-staging" }],
       "triggers": { "crons": ["*/5 * * * *"] }
