@@ -42,11 +42,11 @@
       "workers_dev": true,
       "vars": {
         "ENVIRONMENT": "staging",
-        "APP_BASE_URL": "https://arsela-feedback-hub-staging.REPLACE-account-subdomain.workers.dev",
+        "APP_BASE_URL": "https://arsela-feedback-hub-staging.rubieysuhaimi.workers.dev",
         // Review stage: built-in review sign-in with synthetic @example.test accounts (see src/worker/auth/review-idp.ts).
         // To switch to Microsoft 365: set OIDC_ISSUER to https://login.microsoftonline.com/<tenant-id>/v2.0,
         // OIDC_CLIENT_ID to the Entra client ID, REVIEW_SIGNIN to "off", and replace the OIDC_CLIENT_SECRET secret.
-        "OIDC_ISSUER": "https://arsela-feedback-hub-staging.REPLACE-account-subdomain.workers.dev/review-idp",
+        "OIDC_ISSUER": "https://arsela-feedback-hub-staging.rubieysuhaimi.workers.dev/review-idp",
         "OIDC_CLIENT_ID": "feedback-hub-review",
         "OIDC_PROVIDER_LABEL": "review test accounts",
         "OIDC_ALLOWED_TENANT_ID": "",
@@ -61,7 +61,7 @@
         "GITHUB_API_BASE": "https://api.github.com"
       },
       "d1_databases": [
-        { "binding": "DB", "database_name": "feedback-hub-staging", "database_id": "REPLACE-with-wrangler-d1-create-output", "migrations_dir": "migrations" }
+        { "binding": "DB", "database_name": "feedback-hub-staging", "database_id": "3b51cd45-1c87-4d0a-b723-bb6dd328b4ea", "migrations_dir": "migrations" }
       ],
       "r2_buckets": [{ "binding": "EVIDENCE", "bucket_name": "feedback-hub-evidence-staging" }],
       "triggers": { "crons": ["*/5 * * * *"] }

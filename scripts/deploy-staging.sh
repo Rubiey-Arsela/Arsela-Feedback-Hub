@@ -52,14 +52,23 @@ npx wrangler d1 migrations apply feedback-hub-staging --env staging --remote
 node scripts/gen-fixtures.mjs --review > fixtures/synthetic-review.sql
 npx wrangler d1 execute feedback-hub-staging --env staging --remote --file fixtures/synthetic-review.sql
 
-npx wrangler deploy --env staging
+# Workers Static Assets uploads use their own Authorization header, which a credential-injecting proxy
+# overwrites. In that case (or with EMBED_ASSETS=1) bundle public/ into the Worker instead.
+CONFIG=()
+if [ "${CLOUDFLARE_API_TOKEN}" = "proxy-supplied-token" ] || [ "${EMBED_ASSETS:-0}" = "1" ]; then
+  node scripts/embed-assets.mjs
+  node scripts/no-assets-config.mjs
+  CONFIG=(--config wrangler.noassets.json)
+  trap 'git checkout -- src/worker/embedded-assets.ts; rm -f wrangler.noassets.json' EXIT
+fi
+npx wrangler deploy --env staging "${CONFIG[@]}"
 
 # Review sign-in secrets: generated here, sent straight to Cloudflare, never written to disk or git.
-if ! npx wrangler secret list --env staging 2>/dev/null | grep -q REVIEW_IDP_PRIVATE_KEY; then
+if ! npx wrangler secret list --env staging "${CONFIG[@]}" 2>/dev/null | grep -q REVIEW_IDP_PRIVATE_KEY; then
   node -e 'const{generateKeyPairSync}=require("crypto");const{privateKey}=generateKeyPairSync("rsa",{modulusLength:2048});process.stdout.write(JSON.stringify(privateKey.export({format:"jwk"})))' \
-    | npx wrangler secret put REVIEW_IDP_PRIVATE_KEY --env staging
+    | npx wrangler secret put REVIEW_IDP_PRIVATE_KEY --env staging "${CONFIG[@]}"
   node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("base64url"))' \
-    | npx wrangler secret put OIDC_CLIENT_SECRET --env staging
+    | npx wrangler secret put OIDC_CLIENT_SECRET --env staging "${CONFIG[@]}"
 fi
 
 code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/review-idp/.well-known/openid-configuration" || true)

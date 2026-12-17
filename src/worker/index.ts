@@ -9,6 +9,7 @@ import { authRoutes } from './routes/auth';
 import { githubIssueRoutes } from './routes/github';
 import { issueRoutes } from './routes/issues';
 import { meRoutes } from './routes/me';
+import { EMBEDDED_ASSETS } from './embedded-assets';
 import { HttpError } from './util';
 
 export const app = new Hono<AppEnv>();
@@ -39,7 +40,15 @@ app.route('/api', api);
 app.all('/api/*', (c) => c.json({ error: 'Not found', code: 'not_found' }, 404));
 
 // Everything else is the single-page app shell (no data; the API enforces access).
-app.get('*', (c) => c.env.ASSETS.fetch(new Request(new URL('/index.html', c.req.url))));
+app.get('*', (c) => {
+  if (c.env.ASSETS) return c.env.ASSETS.fetch(new Request(new URL('/index.html', c.req.url)));
+  // Deploys without Workers Static Assets serve the bundled copy of public/ instead.
+  const hit = EMBEDDED_ASSETS[c.req.path] ?? EMBEDDED_ASSETS['/index.html'];
+  if (!hit) return c.text('Not found', 404);
+  const bytes = Uint8Array.from(atob(hit.b64), (ch) => ch.charCodeAt(0));
+  const isShell = hit === EMBEDDED_ASSETS['/index.html'];
+  return new Response(bytes, { headers: { 'content-type': hit.type, 'cache-control': isShell ? 'no-cache' : 'public, max-age=300' } });
+});
 
 export default {
   fetch: app.fetch,
