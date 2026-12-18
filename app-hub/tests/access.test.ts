@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { adminCookie, api, appBody, staffCookie } from './helpers';
 
+const OPEN = ['Arsela Feedback Hub', 'Comentrix', 'Evolusi Learning'];
 const ALL = ['Arsela Feedback Hub', 'CoProjecta', 'Coordinatra', 'Maida Vale Weekly Brief', 'Costentra', 'WiraSafe', 'Beacon by Arsela', 'Haqsetara', 'Evolusi Learning', 'Comentrix'];
 
 async function openable(cookie: string | null) {
@@ -12,8 +13,8 @@ async function openable(cookie: string | null) {
 }
 
 describe('who can open which app', () => {
-  it('signed-out visitors see every app but can only open Feedback Hub', async () => {
-    expect(await openable(null)).toEqual(['Arsela Feedback Hub']);
+  it('signed-out visitors see every app but can only open the apps open to everyone', async () => {
+    expect(await openable(null)).toEqual(OPEN);
     const apps = (await api(null, 'GET', '/api/apps')).json.apps;
     expect(apps.find((a: any) => a.name === 'CoProjecta').access).toBe('sign_in');
   });
@@ -24,19 +25,19 @@ describe('who can open which app', () => {
 
   it('Maida Vale staff: CoProjecta, Beacon, Costentra, Coordinatra, their Weekly Brief, and Feedback Hub', async () => {
     expect(await openable((await staffCookie('maidavale.com.my')).cookie)).toEqual(
-      ['Arsela Feedback Hub', 'Beacon by Arsela', 'CoProjecta', 'Coordinatra', 'Costentra', 'Maida Vale Weekly Brief'].sort(),
+      [...OPEN, 'Beacon by Arsela', 'CoProjecta', 'Coordinatra', 'Costentra', 'Maida Vale Weekly Brief'].sort(),
     );
   });
 
   it('Meridien One and SFR staff: CoProjecta, Beacon, Costentra, Coordinatra and Feedback Hub', async () => {
-    const expected = ['Arsela Feedback Hub', 'Beacon by Arsela', 'CoProjecta', 'Coordinatra', 'Costentra'].sort();
+    const expected = [...OPEN, 'Beacon by Arsela', 'CoProjecta', 'Coordinatra', 'Costentra'].sort();
     expect(await openable((await staffCookie('meridienone.ai')).cookie)).toEqual(expected);
     expect(await openable((await staffCookie('sfr.com.my')).cookie)).toEqual(expected);
   });
 
-  it('other domains can only open Feedback Hub; locked cards have no link or install options', async () => {
+  it('other domains can only open the apps open to everyone; locked cards have no link or install options', async () => {
     const { cookie } = await staffCookie('example.test');
-    expect(await openable(cookie)).toEqual(['Arsela Feedback Hub']);
+    expect(await openable(cookie)).toEqual(OPEN);
     const wira = (await api(cookie, 'GET', '/api/apps')).json.apps.find((a: any) => a.name === 'WiraSafe');
     expect(wira).toMatchObject({ access: 'locked', url: null, install_options: [] });
   });

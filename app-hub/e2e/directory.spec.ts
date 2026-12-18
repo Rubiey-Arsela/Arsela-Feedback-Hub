@@ -31,18 +31,18 @@ async function signInFromDirectory(page: import('@playwright/test').Page, who: {
 }
 
 test.describe('signed out', () => {
-  test('everyone sees every app; only Feedback Hub opens without signing in', async ({ page }) => {
+  test('everyone sees every app; only apps open to everyone open without signing in', async ({ page }) => {
     await page.goto('/');
     for (const [name, url] of SOW_APPS) {
       const c = card(page, name);
       await expect(c.getByRole('heading', { name })).toBeVisible();
-      if (name === 'Arsela Feedback Hub') await expect(c.getByRole('link', { name: /Open app/ })).toHaveAttribute('href', FEEDBACK);
+      if (name === 'Arsela Feedback Hub' || name === 'Evolusi Learning' || name === 'Comentrix') await expect(c.getByRole('link', { name: /Open app/ })).toHaveAttribute('href', url!);
       else if (url) {
         await expect(c.getByRole('link')).toHaveCount(0);
         await expect(c.getByRole('button', { name: new RegExp(`Sign in to open ${name}`) })).toBeVisible();
       }
     }
-    // No app address reaches a signed-out browser except Feedback Hub's.
+    // No other app address reaches a signed-out browser.
     const html = await page.content();
     expect(html).not.toContain('whsapp-admin.pages.dev');
     await card(page, 'Beacon by Arsela').getByRole('button', { name: /Sign in to open/ }).click();
