@@ -8,7 +8,7 @@ const SOW_APPS: [name: string, url: string | null][] = [
   ['Maida Vale Weekly Brief', 'https://maida-vale-weekly-brief.pages.dev/'],
   ['Costentra', 'https://costentra-site.pages.dev/'],
   ['WiraSafe', 'https://whsapp-admin.pages.dev/'],
-  ['Beacon by Arsela', 'https://beacon-arsela.pages.dev/'],
+  ['Beacon by Arsela', 'https://beacon-arsela.pages.dev/api/auth/arsela/start'],
   ['Haqsetara', 'https://humanrightsos.pages.dev/login'],
 ];
 
