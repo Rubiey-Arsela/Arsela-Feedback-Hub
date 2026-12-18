@@ -50,7 +50,7 @@ function mediaTable(rows: MediaRow[], tax: Taxonomy) {
 }
 
 export async function exportDailyDocx(m: EditionMeta, d: DailyData, tax: Taxonomy, mode: 'summary' | 'full'): Promise<Uint8Array> {
-  const groups: [string, string][] = [['mmc', 'A. MMC Group'], ['drb_hicom', 'B. DRB-HICOM Group'], ['tradewinds', 'C. Tradewinds Group']]
+  const groups: [string, string][] = [['mmc', 'A. MMC Group'], ['drb_hicom', 'B. DRB-HICOM Group'], ['tradewinds', 'C. Tradewinds Group'], ['other', 'Other key highlights']]
   const children: (Paragraph | Table)[] = [
     new Paragraph({ alignment: AlignmentType.LEFT, children: [new TextRun({ text: 'MMC Group Daily Brief', font: FONT, size: 36, bold: true, color: NAVY })] }),
     p(`Media monitoring — edition of ${fmt(m.edition_date)} · Prepared by Group Strategic Communications (GSC)`, { color: '6B7280' }),

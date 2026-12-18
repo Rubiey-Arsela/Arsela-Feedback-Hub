@@ -13,7 +13,7 @@
 
 import type { DailyData, DailyHighlight, FrontPageRow, HighlightGroup, MediaRow } from './types'
 import type { Taxonomy } from './editions'
-import { clusterRows, detectCompanies } from './editions'
+import { clusterRows, detectCompanies, resolveHighlightGroup } from './editions'
 import { jaccard, parseDate, tokens } from './util'
 
 export interface ImportFlag {
@@ -354,7 +354,11 @@ export function parseGscReport(raw: string, tax: Taxonomy, opts: { editionDate?:
   }
   data.tables_supplied = allRows.length > 0 || data.front_page.length > 0
   if (!data.tables_supplied && data.highlights.length) flags.push({ level: 'info', where: 'Media tables', message: 'No front-page or company media tables were found. Readers will see "not supplied in this report", not zero coverage.' })
-  for (const h of data.highlights.filter((x) => x.group === 'other')) flags.push({ level: 'warning', where: `Highlight: ${h.headline.slice(0, 60)}`, message: 'Listed under "Key highlights" with no group heading. Access follows its company tags — confirm the group.' })
+  for (const h of data.highlights.filter((x) => x.group === 'other')) {
+    const g = resolveHighlightGroup(h, tax)
+    if (g !== 'other') { h.group = g; flags.push({ level: 'info', where: `Highlight: ${h.headline.slice(0, 60)}`, message: `Listed under a plain "Key highlights" heading; filed under ${g === 'mmc' ? 'MMC Group' : g === 'drb_hicom' ? 'DRB-HICOM Group' : 'Tradewinds Group'} from its company tags.` }) }
+    else flags.push({ level: 'warning', where: `Highlight: ${h.headline.slice(0, 60)}`, message: 'Listed under a plain "Key highlights" heading and its companies do not point to one group. Shown as "Other key highlights"; access follows its company tags.' })
+  }
   if (attachmentsMentioned) {
     flags.push({ level: 'info', where: 'Attachments', message: 'The report mentions attachments. Upload permitted attachments separately; none are imported from the text.' })
     data.attachments_expected = attachmentsMentioned

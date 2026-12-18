@@ -4,7 +4,7 @@
 
 import { Hono } from 'hono'
 import type { Context } from 'hono'
-import type { AppEnv, DailyData, EditionRow, Indicator, ReportType, Role, Session, WeeklyData, Workspace } from './lib/types'
+import type { AppEnv, DailyData, DailyDigest, EditionRow, Indicator, ReportType, Role, Session, WeeklyData, Workspace } from './lib/types'
 import { REPORT_TYPES, ROLES, WORKSPACES } from './lib/types'
 import {
   audit, can, canEdit, canPublish, clearSessionCookie, isStaff, loadSession, login, originGuard, permissionsOf, requirePerm,
@@ -16,7 +16,7 @@ import {
 } from './lib/editions'
 import { ask, buildDocs, recognisedTerms, searchArchive } from './lib/ask'
 import { parseGscReport } from './lib/importer'
-import { parseS1Digest } from './lib/digest'
+import { parseS1Digest, byArticleDate } from './lib/digest'
 import { EMBEDDED } from './embedded-static'
 import { detectWeeklyDates, draftBriefInsight, extractWeekly, pdfToLines, pdfToText } from './lib/weeklyPdf'
 import { exportDailyDocx, exportWeeklyDocx } from './lib/export'
@@ -485,24 +485,35 @@ admin.post('/daily/digest', async (c) => {
     mode = b.mode || 'preview'
   }
   const tax = await loadTaxonomy(c.env.DB)
-  const parsed = parseS1Digest(text, tax)
+  const raw = parseS1Digest(text, tax)
+  const parsed = byArticleDate(raw)
+  // Every date the file touches: day headings (which may lose their articles to an earlier
+  // date) and article dates. A Brief left with no articles has its old section removed.
+  const dates = [...new Set([...raw.days.map((d) => d.date), ...parsed.days.map((d) => d.date)])].sort()
+  const byDate = new Map(parsed.days.map((d) => [d.date, d.digest]))
   const plan = [] as { date: string; edition_id: string; items: number; action: string }[]
-  for (const d of parsed.days) {
-    const id = dailyId(d.date)
+  const work = [] as { row: EditionRow; digest: DailyDigest | null }[]
+  for (const date of dates) {
+    const id = dailyId(date)
+    const digest = byDate.get(date)
+    const n = digest?.items.length || 0
     const row = await c.env.DB.prepare('SELECT * FROM editions WHERE id = ?').bind(id).first<EditionRow>()
-    const hasGsc = row && row.status !== 'placeholder'
-    plan.push({ date: d.date, edition_id: id, items: d.digest.items.length, action: !d.digest.items.length ? 'nothing to add' : hasGsc ? 'add to edition (new draft)' : 'skipped — import the GSC report for this date first' })
+    if (!row || row.status === 'placeholder') {
+      if (n) plan.push({ date, edition_id: id, items: n, action: 'skipped — no Brief for this date' + (row ? ' yet (import the GSC report first)' : '') })
+      continue
+    }
+    const had = !!safeJson<DailyData>(row.data, emptyDaily()).digest
+    if (n) { plan.push({ date, edition_id: id, items: n, action: 'add to edition (new draft)' }); work.push({ row, digest: digest! }) }
+    else if (had) { plan.push({ date, edition_id: id, items: 0, action: 'remove earlier section — its articles belong to another date (new draft)' }); work.push({ row, digest: null }) }
   }
   if (mode !== 'save') return c.json({ ok: true, preview: { ...parsed, plan } })
   if (parsed.flags.some((f) => f.level === 'error')) return c.json({ ok: false, error: 'The digest has blocking errors; nothing was saved.', preview: { ...parsed, plan } }, 422)
   const saved: string[] = []
-  for (const d of parsed.days) {
-    const id = dailyId(d.date)
-    const row = await c.env.DB.prepare('SELECT * FROM editions WHERE id = ?').bind(id).first<EditionRow>()
-    if (!row || row.status === 'placeholder' || !d.digest.items.length) continue
-    const data = { ...safeJson<DailyData>(row.data, emptyDaily()), digest: d.digest }
-    await writeWorking(c, row, data, 'digest', `Added wider business news digest (${d.digest.items.length} items, AI-compiled)`)
-    saved.push(id)
+  for (const { row, digest } of work) {
+    const data = safeJson<DailyData>(row.data, emptyDaily())
+    if (digest) data.digest = digest; else delete data.digest
+    await writeWorking(c, row, data, 'digest', digest ? `Added wider business news (${digest.items.length} items, AI-compiled), filed by article date` : 'Removed wider business news: its articles are filed under their own date')
+    saved.push(row.id)
   }
   return c.json({ ok: true, saved, plan })
 })

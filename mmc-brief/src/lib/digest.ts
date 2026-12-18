@@ -140,3 +140,38 @@ export function digestVisible(it: DigestItem, ws: string[], tax?: Taxonomy) {
   if (!it.company_ids?.length || !tax) return true
   return it.company_ids.some((id) => ws.includes(tax.byId[id]?.group_id as string))
 }
+
+// File each article under the Brief whose date matches the article's own date.
+// The digest lists the previous day's articles under each day heading; moving the
+// article (never relabelling its date) keeps "article date = Brief date" true.
+// The day's intro and watch items travel with the date that receives most of its items.
+// Undated items stay under the digest's own day heading.
+export function byArticleDate(parsed: DigestParse): DigestParse {
+  const out = new Map<string, DailyDigest>()
+  const get = (date: string) => {
+    let d = out.get(date)
+    if (!d) { d = { source_name: 'Wider business news', ai_compiled: true, intro: '', items: [], watch: [] }; out.set(date, d) }
+    return d
+  }
+  const flags = [...parsed.flags]
+  for (const day of parsed.days) {
+    const count = new Map<string, number>()
+    for (const it of day.digest.items) {
+      const date = it.source_date || day.date
+      get(date).items.push(it)
+      count.set(date, (count.get(date) || 0) + 1)
+      if (it.source_date && it.source_date !== day.date) flags.push({ level: 'info', where: `${day.date} #${it.n}`, message: `Article dated ${it.source_date}: filed under the ${it.source_date} Brief.` })
+    }
+    const main = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
+    if (main) {
+      const d = get(main)
+      d.intro = [d.intro, day.digest.intro].filter(Boolean).join(' ')
+      d.watch.push(...day.digest.watch)
+    }
+  }
+  const days = [...out.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, digest]) => {
+    digest.items.forEach((it, i) => { it.n = i + 1 })
+    return { date, digest }
+  })
+  return { days, flags, stats: { days: days.length, items: days.reduce((n, d) => n + d.digest.items.length, 0) } }
+}

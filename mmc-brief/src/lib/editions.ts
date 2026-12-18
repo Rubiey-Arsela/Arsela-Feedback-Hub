@@ -110,10 +110,29 @@ export function highlightWorkspaces(h: DailyHighlight, tax?: Taxonomy): Workspac
   return out.size ? [...out] : ['mmc']
 }
 
+// A highlight GSC listed under a bare "Key highlights" heading is filed under the group
+// its company tags all belong to (e.g. Kontena Nasional → MMC Group). Mixed or untagged
+// highlights stay 'other' and are shown as "Other key highlights".
+export function resolveHighlightGroup(h: DailyHighlight, tax?: Taxonomy): DailyHighlight['group'] {
+  if (h.group !== 'other' || !tax || !h.company_ids?.length) return h.group
+  const top = (id: string): string => {
+    let c: Taxonomy['byId'][string] | undefined = tax.byId[id], guard = 0
+    while (c && guard++ < 6) {
+      if (c.group === 'mmc') return 'mmc'
+      if (c.id === 'drb_hicom' || c.id === 'tradewinds') return c.id
+      c = c.parent ? tax.byId[c.parent] : undefined
+    }
+    return ''
+  }
+  const gs = new Set(h.company_ids.map(top))
+  const [g] = [...gs]
+  return gs.size === 1 && g ? (g as DailyHighlight['group']) : 'other'
+}
+
 export function filterDaily(d: DailyData, ws: Workspace[], tax?: Taxonomy): DailyData {
   return {
     ...d,
-    highlights: (d.highlights || []).filter((h) => (h.group === 'other' ? highlightWorkspaces(h, tax) : [HIGHLIGHT_WS[h.group]]).some((w) => ws.includes(w))),
+    highlights: (d.highlights || []).map((h) => ({ ...h, group: resolveHighlightGroup(h, tax) })).filter((h) => (h.group === 'other' ? highlightWorkspaces(h, tax) : [HIGHLIGHT_WS[h.group]]).some((w) => ws.includes(w))),
     front_page: d.front_page || [], // general business front pages — part of every daily edition
     mmc_table: ws.includes('mmc') ? d.mmc_table || [] : [],
     others_table: ws.includes('albukhary') ? d.others_table || [] : [],

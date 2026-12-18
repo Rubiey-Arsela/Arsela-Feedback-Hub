@@ -45,7 +45,7 @@ export interface Company {
 }
 
 // ---------------------------------------------------------------- daily
-// 'other' = a highlight block with no group heading in the report; entitlement follows its company tags.
+// 'other' = listed under a plain "Key highlights" heading and not resolvable to one group from its company tags.
 export type HighlightGroup = 'mmc' | 'drb_hicom' | 'tradewinds' | 'other'
 
 export interface DailyHighlight {

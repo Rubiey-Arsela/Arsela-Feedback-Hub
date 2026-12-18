@@ -79,7 +79,7 @@ const TABS = [
   ['summary', 'Executive Summary'], ['report', 'Full Report'], ['ask', 'Ask'], ['trends', 'Trends'],
   ['indicators', 'Macro Indicators', 'weekly'], ['archive', 'Search Archive'], ['watchlist', 'Watchlist', 'weekly'], ['admin', 'Admin', 'staff'],
 ]
-const GROUP_LABEL = { mmc: 'A. MMC Group', other: 'Key highlights (no group heading in report)', drb_hicom: 'B. DRB-HICOM Group', tradewinds: 'C. Tradewinds Group' }
+const GROUP_LABEL = { mmc: 'A. MMC Group', other: 'Other key highlights', drb_hicom: 'B. DRB-HICOM Group', tradewinds: 'C. Tradewinds Group' }
 const GROUP_ORDER = ['mmc', 'other', 'drb_hicom', 'tradewinds']
 const isStaff = () => S.me && S.me.permissions.includes('admin_area')
 const can = (p) => S.me && S.me.permissions.includes(p)
@@ -420,7 +420,7 @@ function renderDailyReport(view, ed) {
     ${sectionTitle(++n, 'What Has Changed Since the Previous Edition')}
     <section class="panel">${changesPanel(v)}</section>
     ${showMMC ? sectionTitle(++n, 'Key Highlights — MMC Group') + hlBlock(by('mmc')) : ''}
-    ${by('other').length ? sectionTitle('•', 'Key Highlights — no group heading in report', '<span class="chip chip-demo">group to confirm</span>') + hlBlock(by('other')) : ''}
+    ${by('other').length ? sectionTitle('•', 'Other Key Highlights') + hlBlock(by('other')) : ''}
     ${showMMC ? sectionTitle(++n, 'MMC Group Company Media Coverage') + (supplied ? mediaTable(d.mmc_table, v.clusters.mmc, 'mmc_table') : notSupplied) : ''}
     ${showAB ? sectionTitle(++n, 'Key Highlights — DRB-HICOM Group') + hlBlock(by('drb_hicom')) : ''}
     ${showAB ? sectionTitle(++n, 'Key Highlights — Tradewinds Group') + hlBlock(by('tradewinds')) : ''}
@@ -846,7 +846,7 @@ function adminImport(av) {
     const r = await s1Send('preview'); if (!r) return
     if (!r.ok) return toast(r.error || 'Preview failed', 5000)
     const p = r.preview
-    $('#s1Save').disabled = p.flags.some((f) => f.level === 'error') || !p.plan.some((x) => /^add/.test(x.action))
+    $('#s1Save').disabled = p.flags.some((f) => f.level === 'error') || !p.plan.some((x) => /^(add|remove)/.test(x.action))
     $('#s1Out').innerHTML = `<div class="grid g2"><div><h3 style="margin-top:0">${p.stats.items} items over ${plural(p.stats.days, 'day')}</h3><table class="data"><thead><tr><th>Edition</th><th class="num">Items</th><th>Action</th></tr></thead><tbody>${p.plan.map((x) => `<tr><td>${esc(fmtDate(x.date, { dow: true }))}</td><td class="num">${x.items}</td><td class="small">${esc(x.action)}</td></tr>`).join('')}</tbody></table></div>
       <div><h3 style="margin-top:0">Checks</h3><ul class="flags">${p.flags.map((f) => `<li class="${f.level}"><b>${esc(f.where)}</b> — ${esc(f.message)}</li>`).join('') || '<li class="info">No issues found.</li>'}</ul></div></div>`
   })
