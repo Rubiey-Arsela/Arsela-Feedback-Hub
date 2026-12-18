@@ -17,9 +17,10 @@ describe('launch admin sign-in', () => {
       expect(me.json.user.email).toBe(email);
       expect(me.json.user.is_admin).toBe(true);
       expect(me.json.companies.map((c: { name: string }) => c.name).sort()).toEqual(['Arsela Resources', 'Maida Vale', 'Meridien One', 'SFR']);
-      expect(me.json.applications).toHaveLength(8);
+      expect(me.json.applications).toHaveLength(10);
+      expect(me.json.applications.map((a: { name: string }) => a.name)).toEqual(expect.arrayContaining(['Evolusi', 'Comentrix']));
       // Every company x app combination is reportable by an admin.
-      expect(me.json.combos.filter((x: { can_report: boolean }) => x.can_report)).toHaveLength(32);
+      expect(me.json.combos.filter((x: { can_report: boolean }) => x.can_report)).toHaveLength(40);
       const admin = await api(cookie, 'GET', '/admin/overview');
       expect(admin.status).toBe(200);
       // Admin can log a ticket for any company/app combination.
