@@ -162,7 +162,7 @@ describe('AC2 triage, testing and closure workflow', () => {
   });
 
   it('rejects a stale concurrent transition', async () => {
-    const r = await api(admin, 'POST', '/issues', { company_id: co['SFR'], application_id: ap['Haqsatara'], type: 'bug', title: 'Race', description: 'x' });
+    const r = await api(admin, 'POST', '/issues', { company_id: co['SFR'], application_id: ap['Haqsetara'], type: 'bug', title: 'Race', description: 'x' });
     const [a, b] = await Promise.all([
       api(admin, 'POST', `/issues/${r.json.ref}/transition`, { action: 'start' }),
       api(admin, 'POST', `/issues/${r.json.ref}/transition`, { action: 'start' }),

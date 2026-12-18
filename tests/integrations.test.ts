@@ -286,7 +286,7 @@ describe('AC6 GitHub integration', () => {
   });
 
   it('tickets for unconnected apps work normally', async () => {
-    const r = await api(keith, 'POST', '/issues', { company_id: co['SFR'], application_id: ap['Haqsatara'], type: 'bug', title: 'No GitHub', description: 'x' });
+    const r = await api(keith, 'POST', '/issues', { company_id: co['SFR'], application_id: ap['Haqsetara'], type: 'bug', title: 'No GitHub', description: 'x' });
     const d = await api(keith, 'GET', `/issues/${r.json.ref}`);
     expect(d.json.issue.github_connected).toBe(false);
     const gh = await api(keith, 'POST', `/issues/${r.json.ref}/github/create`, { title: 'x', body: 'y' });

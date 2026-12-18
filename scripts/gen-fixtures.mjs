@@ -44,7 +44,7 @@ out.push(`UPDATE applications SET secondary_owner_id = ${user('coord.one@example
 out.push(`UPDATE applications SET primary_owner_id = ${user('coord.one@example.test')} WHERE name = 'Test App Nine';`);
 
 const companies = ['Arsela Resources', 'Maida Vale', 'Meridien One', 'SFR'];
-const apps = ['CoProjecta', 'Weekly Brief', 'Beacon by Arsela', 'Costentra', 'Coordinatra', 'Haqsatara', 'WiraSafe', 'RoboCapture', 'Test App Nine', 'Test App Ten'];
+const apps = ['CoProjecta', 'Weekly Brief', 'Beacon by Arsela', 'Costentra', 'Coordinatra', 'Haqsetara', 'WiraSafe', 'RoboCapture', 'Test App Nine', 'Test App Ten'];
 const statuses = ['open', 'open', 'in_progress', 'needs_testing', 'testing_complete'];
 const prios = [null, 'low', 'medium', 'high', 'critical'];
 const areas = ['Login', 'Dashboard', 'Reports', 'Approvals', 'Mobile upload', 'Settings', 'Exports'];
