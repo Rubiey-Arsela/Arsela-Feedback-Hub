@@ -35,6 +35,17 @@ describe('who can open which app', () => {
     expect(await openable((await staffCookie('sfr.com.my')).cookie)).toEqual(expected);
   });
 
+  it('MMC staff: every app except Maida Vale Weekly Brief, WiraSafe and Haqsetara', async () => {
+    const others = ALL.filter((a) => !['Maida Vale Weekly Brief', 'WiraSafe', 'Haqsetara'].includes(a)).sort();
+    expect(await openable((await staffCookie('mmc.com.my')).cookie)).toEqual(others);
+  });
+
+  it('the two named MMC readers can also open Maida Vale Weekly Brief', async () => {
+    const others = ALL.filter((a) => !['WiraSafe', 'Haqsetara'].includes(a)).sort();
+    expect(await openable((await staffCookie('mmc.com.my', 'azmi.yaakop@mmc.com.my')).cookie)).toEqual(others);
+    expect(await openable((await staffCookie('mmc.com.my', 'nur.azah@mmc.com.my')).cookie)).toEqual(others);
+  });
+
   it('other domains can only open the apps open to everyone; locked cards have no link or install options', async () => {
     const { cookie } = await staffCookie('example.test');
     expect(await openable(cookie)).toEqual(OPEN);

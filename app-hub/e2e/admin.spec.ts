@@ -166,7 +166,10 @@ test('an admin sets which companies can open an app, and allows one person', asy
 
   await wira.getByRole('combobox', { name: 'Access to WiraSafe' }).selectOption('default');
   await expect(wira).toContainText('Cannot open');
-  await expect(page.getByText('No one yet.')).toBeVisible();
+  // Back to the company setting: this person is no longer listed as an exception
+  // (the seeded MMC readers' Weekly Brief grants stay).
+  await expect(page.locator('.overrides')).not.toContainText(STAFF.email);
+  await expect(page.locator('.overrides')).toContainText('azmi.yaakop@mmc.com.my');
 });
 
 test('Sign in with Arsela: one sign-in, then apps open without asking again; no access means no code', async ({ page, browser }) => {
