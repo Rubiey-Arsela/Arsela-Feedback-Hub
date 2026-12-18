@@ -18,7 +18,7 @@ describe('staff directory', () => {
     expect(byName['Arsela Feedback Hub'].featured).toBe(true);
     expect(byName['CoProjecta'].url).toBe('https://coprojecta.pages.dev/api/auth/arsela/start');
     expect(byName['Coordinatra'].url).toBe('https://coordinatra.pages.dev/');
-    expect(byName['Maida Vale Weekly Brief'].url).toBe('https://maida-vale-weekly-brief.pages.dev/');
+    expect(byName['Maida Vale Weekly Brief'].url).toBe('https://maida-vale-weekly-brief.pages.dev/auth/arsela/start');
     expect(byName['Costentra'].url).toBe('https://costentra-site.pages.dev/');
     expect(byName['WiraSafe'].url).toBe('https://whsapp-admin.pages.dev/');
     expect(byName['Beacon by Arsela']).toMatchObject({ url: 'https://beacon-arsela.pages.dev/api/auth/arsela/start', description: 'Budgets, planning and invoicing, with expense approvals, cash flow and financial reports.', category: 'Finance', logo_url: '/icons/beacon.png' });
