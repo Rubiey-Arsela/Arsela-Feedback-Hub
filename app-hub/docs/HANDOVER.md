@@ -162,3 +162,13 @@ Styled to the Arsela Resources Branding Guidelines (14 Apr 2026) after Keith's r
   - Electric Blue #2F80ED for links, highlights and focus.
   - Charcoal #2B2F33 for text, Cool Grey #6B7280, Light Grey #E5E7EB.
 - Fonts: Inter for text and Montserrat for headings. Both are self-hosted from `public/fonts/` (SIL Open Font License), so every device shows the same type.
+
+## MMC group (18 Dec 2026)
+
+MMC Corporation Berhad (mmc.com.my) and its group companies are a key group for these apps. MMC's logo, taken from mmc.com.my, is in `public/brand/companies/mmc.png`.
+
+As of 18 Dec 2026, mmc.com.my is not an approved sign-up domain. Approving it means adding it in two places:
+- the Feedback Hub worker's `SIGNUP_DOMAINS`;
+- the App Hub's `hub_domains`, with `hub_domain_rules` for the apps MMC staff may open.
+
+Other MMC group companies use their own email domains, which still need confirming. Examples: ptp.com.my, johorport.com.my, northport.com.my, malakoff.com.my, gasmalaysia.com.
