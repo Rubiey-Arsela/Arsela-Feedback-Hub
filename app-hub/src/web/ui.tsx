@@ -6,7 +6,7 @@ import { ApiError, request } from './api';
 export const SrOnly = ({ children }: { children: ComponentChildren }) => <span class="sr-only">{children}</span>;
 
 const TILE_COLOURS = ['#e8efff', '#ece8fd', '#e2f5ec', '#fdf0dc', '#fde2e2', '#e0f2fe'];
-const INK_COLOURS = ['#155eef', '#3f2aa8', '#0f7a57', '#a15c07', '#b42318', '#0b6aa2'];
+const INK_COLOURS = ['#1f6fd8', '#3f2aa8', '#0f7a57', '#a15c07', '#b42318', '#0b6aa2'];
 
 /** The app's logo, or a temporary lettered tile when no logo has been provided. */
 export function AppIcon({ name, src, size = 56 }: { name: string; src: string | null; size?: number }) {
@@ -21,16 +21,30 @@ export function AppIcon({ name, src, size = 56 }: { name: string; src: string | 
   );
 }
 
-/** The App Hub mark plus its name, used on the sign-in screen. */
-export function HubMark() {
-  return (
-    <a class="hub-mark" href="/">
-      <img src="/icons/app-hub.svg" alt="" width={40} height={40} />
-      <span>
-        <strong>Arsela App Hub</strong>
-        <small>Arsela Resources</small>
-      </span>
+/** The Arsela Resources logo with the hub's name beside it (navy logo on light backgrounds, per the brand guidelines). */
+export function HubMark({ as = 'a' }: { as?: 'a' | 'h1' }) {
+  const inner = (
+    <>
+      <img src="/brand/arsela-logo-navy.png" alt="Arsela" width={147} height={44} />
+      <span class="hub-mark-name">App Hub</span>
+    </>
+  );
+  return as === 'h1' ? (
+    <h1 class="hub-mark">{inner}</h1>
+  ) : (
+    <a class="hub-mark" href="/" aria-label="Arsela App Hub">
+      {inner}
     </a>
+  );
+}
+
+/** "Powered by Arsela Resources" badge: white logo on navy. */
+export function PoweredBy() {
+  return (
+    <span class="powered-by">
+      <span class="powered-by-label">Powered by</span>
+      <img src="/brand/arsela-logo-white.png" alt="Arsela Resources" width={96} height={26} />
+    </span>
   );
 }
 
@@ -188,7 +202,7 @@ export function SignInScreen({ mode, feedbackUrl, onSignedIn }: { mode: 'admin' 
         </div>
 
         <footer class="auth-foot">
-          <img src="/brand/arsela-logo-navy.png" alt="Arsela Resources" width={86} height={26} />
+          <PoweredBy />
           <span class="muted small">© {new Date().getFullYear()} Arsela Resources</span>
         </footer>
       </main>

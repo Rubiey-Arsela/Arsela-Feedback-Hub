@@ -12,7 +12,7 @@ import {
   type PersonApp,
   type Platform,
 } from "./api";
-import { AppIcon, SignInScreen, SrOnly } from "./ui";
+import { AppIcon, PoweredBy, SignInScreen, SrOnly } from "./ui";
 
 const PLATFORMS: Platform[] = ["ios", "android", "windows", "macos", "web"];
 
@@ -1330,6 +1330,7 @@ export function Admin({
       </div>
       {
         <footer class="hub-footer">
+          <PoweredBy />
           <span class="small muted">Signed in as {config.user.email}</span>
           <span class="spacer" />
           <button type="button" class="btn-link small" onClick={signOut}>

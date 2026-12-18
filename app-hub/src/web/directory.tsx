@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { ApiError, PLATFORM_LABELS, request, type Config, type DirectoryApp, type InstallOption, type Platform } from './api';
-import { AppIcon, SignInScreen, SrOnly } from './ui';
+import { AppIcon, HubMark, PoweredBy, SignInScreen, SrOnly } from './ui';
 
 const normalise = (s: string) =>
   s
@@ -175,7 +175,7 @@ export function Directory({ config, onAuthChange }: { config: Config; onAuthChan
     <div class="page">
       <div class="panel">
         <header class="hub-header">
-          <h1>Arsela App Hub</h1>
+          <HubMark as="h1" />
           {feedback && (
             <a class="btn btn-primary btn-feedback" href={feedback} target="_blank" rel="noopener">
               Report an issue or share feedback
@@ -252,7 +252,7 @@ export function Directory({ config, onAuthChange }: { config: Config; onAuthChan
         </main>
       </div>
       <footer class="hub-footer">
-        <img src="/brand/arsela-logo-navy.png" alt="Arsela Resources" width={86} height={26} />
+        <PoweredBy />
         <span class="muted small">Some apps may still ask you to sign in again.</span>
         <span class="spacer" />
         {config.user ? (

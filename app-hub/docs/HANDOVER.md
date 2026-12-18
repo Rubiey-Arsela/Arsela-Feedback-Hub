@@ -152,3 +152,13 @@ To change the Feedback Hub address (e.g. the company domain), set `FEEDBACK_HUB_
 - Logos are taken from each app's own site.
 - Like other apps not assigned to a company, only Arsela staff and admins can open them for now. Change this under **Who can open it**.
 - Neither is connected to "Sign in with Arsela" yet, so people sign in to them separately.
+
+## Branding (18 Dec 2026)
+
+Styled to the Arsela Resources Branding Guidelines (14 Apr 2026) after Keith's review:
+- Arsela Resources logo in the header, and a "Powered by Arsela Resources" badge in the footers and on the sign-in page.
+- Brand colours (`public/styles.css`):
+  - Deep Navy #0B2A4A for structure, headings and main buttons.
+  - Electric Blue #2F80ED for links, highlights and focus.
+  - Charcoal #2B2F33 for text, Cool Grey #6B7280, Light Grey #E5E7EB.
+- Fonts: Inter for text and Montserrat for headings. Both are self-hosted from `public/fonts/` (SIL Open Font License), so every device shows the same type.

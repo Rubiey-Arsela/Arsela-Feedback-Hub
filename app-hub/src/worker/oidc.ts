@@ -117,7 +117,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};
 function problemPage(c: Context<AppEnv>, title: string, body: string, status = 400) {
   return c.html(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Arsela App Hub</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;background:#eef1f5;color:#0f1b2d;margin:0;display:grid;place-items:center;min-height:100vh}main{background:#fff;border-radius:14px;padding:2rem;max-width:30rem;margin:1rem;box-shadow:0 2px 12px rgba(15,27,45,.08)}h1{font-size:1.3rem;margin:0 0 .5rem}a{color:#155eef;font-weight:600}</style></head>
+<style>body{font:16px/1.5 system-ui,sans-serif;background:#eef1f5;color:#2b2f33;margin:0;display:grid;place-items:center;min-height:100vh}main{background:#fff;border-radius:14px;padding:2rem;max-width:30rem;margin:1rem;box-shadow:0 2px 12px rgba(15,27,45,.08)}h1{font-size:1.3rem;margin:0 0 .5rem;color:#0b2a4a}a{color:#2f80ed;font-weight:600}</style></head>
 <body><main><h1>${esc(title)}</h1><p>${esc(body)}</p><p><a href="/">Go to Arsela App Hub</a></p></main></body></html>`,
     status as 400,
   );
