@@ -101,7 +101,8 @@ export class Access {
       start: !archived && s === 'open' && (triage || (isAssignee && roles.has('developer'))),
       submitForTesting: !archived && s === 'in_progress' && (triage || (isAssignee && roles.has('developer'))),
       nominateTester: triage && !archived && s !== 'closed',
-      recordTest: !archived && s === 'needs_testing' && (this.isAdmin || (isTester && roles.has('tester'))),
+      // The nominated tester records the result: a tester, or the submitter testing their own ticket.
+      recordTest: !archived && s === 'needs_testing' && (this.isAdmin || (isTester && (roles.has('tester') || issue.submitted_by_id === this.user.id))),
       close: coordinate && !archived && s !== 'closed',
       reopen: coordinate && !archived && s === 'closed',
       handoff: coordinate && !archived && s !== 'closed',

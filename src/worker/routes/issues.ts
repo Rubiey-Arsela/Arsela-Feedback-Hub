@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Context } from 'hono';
 import { newRouter, type AppEnv } from '../app';
 import type { IssueRow, UserRow } from '../env';
-import { eligiblePeople, getUser, historyStmt, loadIssue, requirePerm, routeTicket, userHasRole } from '../issues-lib';
+import { canBeTester, defaultDeveloper, eligiblePeople, getUser, historyStmt, loadIssue, requirePerm, routeTicket, userHasRole } from '../issues-lib';
 import { githubConfigured } from '../github';
 import { dispatchPending, handoffJobs, jobStatements, newIssueJobs, reporterUpdateJobs, STATUS_LABEL, type Job } from '../notify';
 import { HttpError, normEmail, nowIso, randomToken, todayIso } from '../util';
@@ -162,6 +162,7 @@ const createSchema = z.object({
   company_id: z.number().int().positive(),
   application_id: z.number().int().positive(),
   type: z.enum(['bug', 'feature']),
+  priority: z.enum(['low', 'medium', 'high', 'critical']).nullable().optional(),
   title: text(200).min(3, 'Title is required'),
   description: text(5000).min(1, 'Description is required'),
   area: text(200).optional().default(''),
@@ -191,6 +192,7 @@ issueRoutes.post('/', async (c) => {
   const raisedEmail = normEmail(input.raised_by_email);
   const raisedUser = raisedEmail ? await c.env.DB.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE').bind(raisedEmail).first<{ id: number }>() : null;
   const owner = await routeTicket(c.env, input.company_id, input.application_id);
+  const developer = await defaultDeveloper(c.env, input.company_id, input.application_id, owner);
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const seq = await c.env.DB.prepare(`SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'issues'), 0) + 1 AS next`).first<{ next: number }>();
@@ -200,8 +202,8 @@ issueRoutes.post('/', async (c) => {
     const stmts = [
       c.env.DB.prepare(
         `INSERT INTO issues (id, ref, company_id, application_id, type, title, description, area, steps, expected, actual, environment, benefit,
-           status, triage_owner_id, submitted_by_id, raised_by_name, raised_by_email, raised_by_user_id, intake_channel, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?)`,
+           status, priority, triage_owner_id, assignee_id, tester_id, submitted_by_id, raised_by_name, raised_by_email, raised_by_user_id, intake_channel, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).bind(
         id,
         ref,
@@ -216,7 +218,10 @@ issueRoutes.post('/', async (c) => {
         input.type === 'bug' ? input.actual : '',
         input.environment,
         input.type === 'feature' ? input.benefit : '',
+        input.priority ?? null,
         owner?.id ?? null,
+        developer?.id ?? null,
+        access.user.id, // the submitter tests the fix by default
         access.user.id,
         input.raised_by_name,
         raisedEmail,
@@ -226,8 +231,10 @@ issueRoutes.post('/', async (c) => {
         now,
       ),
       historyStmt(c.env, id, access.user.id, 'created', null, 'open', owner ? `Routed to ${owner.display_name || owner.email}` : 'No eligible owner: in admins’ unassigned queue', now),
+      ...(developer ? [historyStmt(c.env, id, access.user.id, 'assignee', null, developer.display_name || developer.email, 'Assigned automatically', now)] : []),
+      historyStmt(c.env, id, access.user.id, 'tester', null, access.user.display_name || access.user.email, 'Assigned automatically (submitter)', now),
     ];
-    const jobs = await newIssueJobs(c.env, { id, ref, title: input.title, type: input.type, appName: combo.app_name, companyName: combo.company_name }, owner);
+    const jobs = await newIssueJobs(c.env, { id, ref, title: input.title, type: input.type, appName: combo.app_name, companyName: combo.company_name }, owner, developer);
     try {
       await commit(c, stmts, jobs);
       return c.json({ ref, id }, 201);
@@ -314,7 +321,13 @@ issueRoutes.get('/:ref/people', async (c) => {
   const issue = await loadIssue(c, c.req.param('ref'));
   const p = c.var.access.issuePermissions(issue);
   requirePerm(p.triage || p.nominateTester, 'assign people to this issue');
-  return c.json(await eligiblePeople(c.env, issue.company_id, issue.application_id));
+  const people = await eligiblePeople(c.env, issue.company_id, issue.application_id);
+  // The submitter can always test their own ticket.
+  if (!people.testers.some((u) => u.id === issue.submitted_by_id)) {
+    const s = await getUser(c.env, issue.submitted_by_id);
+    if (s && s.status !== 'deactivated') people.testers.unshift({ id: s.id, display_name: s.display_name, email: s.email });
+  }
+  return c.json(people);
 });
 
 // ---------- Triage ----------
@@ -360,7 +373,7 @@ issueRoutes.patch('/:ref', async (c) => {
   }
   if (input.tester_id !== undefined && input.tester_id !== issue.tester_id) {
     requirePerm(perms.nominateTester, 'nominate a tester');
-    if (input.tester_id && !(await userHasRole(c.env, input.tester_id, issue.company_id, issue.application_id, ['tester']))) {
+    if (input.tester_id && !(await canBeTester(c.env, input.tester_id, issue))) {
       throw new HttpError(400, 'That person is not a tester for this company and application.', 'validation');
     }
     changes.push(['tester', await nameOf(issue.tester_id), await nameOf(input.tester_id)]);
@@ -436,7 +449,7 @@ issueRoutes.post('/:ref/transition', async (c) => {
       note = `What changed: ${input.what_changed}\nWhere to test: ${input.where_to_test}`;
       if (input.tester_id && input.tester_id !== issue.tester_id) {
         requirePerm(p.nominateTester, 'nominate a tester');
-        if (!(await userHasRole(c.env, input.tester_id, issue.company_id, issue.application_id, ['tester']))) throw new HttpError(400, 'That person is not a tester for this company and application.', 'validation');
+        if (!(await canBeTester(c.env, input.tester_id, issue))) throw new HttpError(400, 'That person is not a tester for this company and application.', 'validation');
         const t = await getUser(c.env, input.tester_id);
         stmts.push(guard(newStatus, ', tester_id = ?', [input.tester_id]));
         stmts.push(historyStmt(c.env, issue.id, uid, 'tester', null, t?.display_name || t?.email, '', now));

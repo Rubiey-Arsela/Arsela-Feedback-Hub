@@ -50,19 +50,21 @@ const verifiedActive = (u: Pick<UserRow, 'status' | 'idp_subject'> | null | unde
 const configuredRecipient = (u: Pick<UserRow, 'status'> | null | undefined) => !!u && u.status !== 'deactivated';
 
 /** New ticket: both launch admins (and any other admin), plus the routed owner if different. One email per recipient. */
-export async function newIssueJobs(env: Env, issue: Pick<IssueRow, 'id' | 'ref' | 'title' | 'type'> & { appName: string; companyName: string }, routedOwner: UserRow | null): Promise<Job[]> {
+export async function newIssueJobs(env: Env, issue: Pick<IssueRow, 'id' | 'ref' | 'title' | 'type'> & { appName: string; companyName: string }, routedOwner: UserRow | null, developer: UserRow | null = null): Promise<Job[]> {
   const admins = (await env.DB.prepare(`SELECT * FROM users WHERE is_admin = 1 AND status <> 'deactivated'`).all<UserRow>()).results;
   const recipients = new Map<string, string>();
   for (const a of admins) recipients.set(a.email.toLowerCase(), 'admin');
   if (routedOwner && configuredRecipient(routedOwner)) recipients.set(routedOwner.email.toLowerCase(), recipients.has(routedOwner.email.toLowerCase()) ? 'admin+owner' : 'owner');
+  if (developer && configuredRecipient(developer) && !recipients.has(developer.email.toLowerCase())) recipients.set(developer.email.toLowerCase(), 'developer');
   const kind = issue.type === 'bug' ? 'Bug' : 'Feature request';
+  const dev = developer ? `\nAssigned developer: ${developer.display_name || developer.email}` : '\nAssigned developer: none yet';
   return [...recipients.keys()].map((email) => ({
     dedupe_key: `issue:${issue.id}:created:${email}`,
     issue_id: issue.id,
     event: 'created',
     recipient_email: email,
     subject: `[${issue.ref}] New ${kind.toLowerCase()}: ${issue.title}`,
-    body_text: `A new ${kind.toLowerCase()} was logged.\n\nReference: ${issue.ref}\nCompany: ${issue.companyName}\nApplication: ${issue.appName}\nStatus: Open${footer(env, issue.ref)}`,
+    body_text: `A new ${kind.toLowerCase()} was logged.\n\nReference: ${issue.ref}\nCompany: ${issue.companyName}\nApplication: ${issue.appName}${dev}\nStatus: Open${footer(env, issue.ref)}`,
   }));
 }
 

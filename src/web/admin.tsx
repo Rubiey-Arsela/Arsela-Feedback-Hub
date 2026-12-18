@@ -129,7 +129,7 @@ function Apps({ o, refresh }: { o: O; refresh: () => void }) {
 
 function AppEditor({ o, a, onDone }: { o: O; a: O; onDone: () => void }) {
   const gh = o.github.find((g: O) => g.application_id === a.id);
-  const [v, setV] = useState({ name: a.name, description: a.description, reference_url: a.reference_url, primary_owner_id: a.primary_owner_id ?? '', secondary_owner_id: a.secondary_owner_id ?? '', active: !!a.active });
+  const [v, setV] = useState({ name: a.name, description: a.description, reference_url: a.reference_url, primary_owner_id: a.primary_owner_id ?? '', secondary_owner_id: a.secondary_owner_id ?? '', default_developer_id: a.default_developer_id ?? '', active: !!a.active });
   const [repo, setRepo] = useState(gh?.enabled ? `${gh.repo_owner}/${gh.repo_name}` : '');
   const active = o.users.filter((u: O) => u.status !== 'deactivated');
   const set = (k: string) => (e: Event) => setV({ ...v, [k]: (e.target as HTMLInputElement).value });
@@ -167,6 +167,14 @@ function AppEditor({ o, a, onDone }: { o: O; a: O; onDone: () => void }) {
             ))}
           </select>
         </Field>
+        <Field label="Developer (auto-assigned)" hint="New tickets are assigned to this person. If empty, the primary owner is assigned. Change it here while someone is on leave.">
+          <select value={String(v.default_developer_id)} onChange={set('default_developer_id')} aria-label="Developer (auto-assigned)">
+            <option value="">Same as primary owner</option>
+            {active.map((u: O) => (
+              <option value={u.id}>{u.display_name || u.email}</option>
+            ))}
+          </select>
+        </Field>
       </div>
       <div class="row">
         <button
@@ -178,6 +186,7 @@ function AppEditor({ o, a, onDone }: { o: O; a: O; onDone: () => void }) {
                   ...v,
                   primary_owner_id: Number(v.primary_owner_id) || null,
                   secondary_owner_id: Number(v.secondary_owner_id) || null,
+                  default_developer_id: Number(v.default_developer_id) || null,
                 }),
               'Application saved',
               onDone,

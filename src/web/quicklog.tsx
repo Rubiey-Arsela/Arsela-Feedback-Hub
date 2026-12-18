@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
-import { api, ApiError, CHANNEL_LABEL, type Me } from './api';
+import { api, ApiError, CHANNEL_LABEL, PRIORITY_LABEL, type Me } from './api';
 import { Field, Modal, toast } from './ui';
 import { FilePickerButton, UploadList, useUploads } from './uploads';
 
@@ -16,6 +16,7 @@ export function QuickLog({ me, onClose, onSaved, queueCompany, queueApp }: { me:
     company_id: initialCompany,
     application_id: initialApp,
     type: 'bug' as 'bug' | 'feature',
+    priority: 'medium',
     title: '',
     description: '',
     area: '',
@@ -148,6 +149,18 @@ export function QuickLog({ me, onClose, onSaved, queueCompany, queueApp }: { me:
               <button type="button" aria-pressed={f.type === 'feature'} onClick={() => setF({ ...f, type: 'feature' })}>
                 Feature Request
               </button>
+            </div>
+          </div>
+          <div class="typefield" role="group" aria-labelledby="priority-label">
+            <span id="priority-label" style={{ fontWeight: 600, color: 'var(--navy)', fontSize: '.9rem' }}>
+              Priority
+            </span>
+            <div class="seg" style={{ marginTop: '.3rem' }}>
+              {Object.entries(PRIORITY_LABEL).map(([k, label]) => (
+                <button type="button" aria-pressed={f.priority === k} onClick={() => setF({ ...f, priority: k })}>
+                  {label}
+                </button>
+              ))}
             </div>
           </div>
           <Field label="Title" required>

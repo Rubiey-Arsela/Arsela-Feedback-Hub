@@ -101,25 +101,27 @@ adminRoutes.patch('/applications/:id', async (c) => {
       active: z.boolean().optional(),
       primary_owner_id: z.number().int().positive().nullable().optional(),
       secondary_owner_id: z.number().int().positive().nullable().optional(),
+      default_developer_id: z.number().int().positive().nullable().optional(),
     }),
     await json(c),
   );
-  const cur = await c.env.DB.prepare('SELECT * FROM applications WHERE id = ?').bind(id).first<{ primary_owner_id: number | null; secondary_owner_id: number | null }>();
+  const cur = await c.env.DB.prepare('SELECT * FROM applications WHERE id = ?').bind(id).first<{ primary_owner_id: number | null; secondary_owner_id: number | null; default_developer_id: number | null }>();
   if (!cur) throw new HttpError(404, 'Application not found', 'not_found');
   const primary = input.primary_owner_id !== undefined ? input.primary_owner_id : cur.primary_owner_id;
   const secondary = input.secondary_owner_id !== undefined ? input.secondary_owner_id : cur.secondary_owner_id;
   if (primary && secondary && primary === secondary) throw new HttpError(400, 'Primary and secondary contacts must be different people.', 'validation');
-  for (const uid of [input.primary_owner_id, input.secondary_owner_id]) {
+  const developer = input.default_developer_id !== undefined ? input.default_developer_id : cur.default_developer_id;
+  for (const uid of [input.primary_owner_id, input.secondary_owner_id, input.default_developer_id]) {
     if (uid) {
       const u = await c.env.DB.prepare(`SELECT id FROM users WHERE id = ? AND status <> 'deactivated'`).bind(uid).first();
-      if (!u) throw new HttpError(400, 'Owner must be an active user.', 'validation');
+      if (!u) throw new HttpError(400, 'Owners and the developer must be active users.', 'validation');
     }
   }
   await c.env.DB.prepare(
     `UPDATE applications SET name = COALESCE(?, name), description = COALESCE(?, description), reference_url = COALESCE(?, reference_url),
-       active = COALESCE(?, active), primary_owner_id = ?, secondary_owner_id = ? WHERE id = ?`,
+       active = COALESCE(?, active), primary_owner_id = ?, secondary_owner_id = ?, default_developer_id = ? WHERE id = ?`,
   )
-    .bind(input.name ?? null, input.description ?? null, input.reference_url ?? null, input.active === undefined ? null : input.active ? 1 : 0, primary, secondary, id)
+    .bind(input.name ?? null, input.description ?? null, input.reference_url ?? null, input.active === undefined ? null : input.active ? 1 : 0, primary, secondary, developer, id)
     .run()
     .catch((e) => uniqueErr(e, 'An application with that name exists.'));
   await audit(c, 'application.update', { id, ...input });

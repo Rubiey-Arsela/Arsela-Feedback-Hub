@@ -75,6 +75,27 @@ export async function routeTicket(env: Env, companyId: number, appId: number): P
   return null;
 }
 
+/**
+ * The developer a new ticket is assigned to: the application's default developer if they can
+ * work on this company and application, otherwise the routed triage owner if they can.
+ */
+export async function defaultDeveloper(env: Env, companyId: number, appId: number, owner: UserRow | null): Promise<UserRow | null> {
+  const app = await env.DB.prepare('SELECT default_developer_id FROM applications WHERE id = ?').bind(appId).first<{ default_developer_id: number | null }>();
+  for (const id of [app?.default_developer_id, owner?.id]) {
+    if (id && (await userHasRole(env, id, companyId, appId, ['developer', 'coordinator']))) return getUser(env, id);
+  }
+  return null;
+}
+
+/** Who may be the tester: a tester for this company and application, or the person who submitted the ticket. */
+export async function canBeTester(env: Env, userId: number, issue: Pick<IssueRow, 'submitted_by_id' | 'company_id' | 'application_id'>): Promise<boolean> {
+  if (userId === issue.submitted_by_id) {
+    const u = await getUser(env, userId);
+    return !!u && u.status !== 'deactivated';
+  }
+  return userHasRole(env, userId, issue.company_id, issue.application_id, ['tester']);
+}
+
 /** Users eligible to be assigned as developer/owner, or nominated as tester, for a combination. */
 export async function eligiblePeople(env: Env, companyId: number, appId: number) {
   const q = (roles: string[]) =>

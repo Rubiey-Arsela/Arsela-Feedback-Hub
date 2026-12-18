@@ -138,6 +138,7 @@ test.describe('reporting and triage', () => {
     const dialog = page.getByRole('dialog', { name: 'Log Feedback' });
     await dialog.getByRole('combobox', { name: /Application/ }).selectOption({ label: 'Coordinatra' });
     const title = `Edit me ${info.project.name} ${Date.now()}`;
+    await dialog.getByRole('group', { name: 'Priority' }).getByRole('button', { name: 'High' }).click();
     await dialog.getByRole('textbox', { name: /Title/ }).fill(title);
     await dialog.getByRole('textbox', { name: /Short description/ }).fill('First version.');
     await dialog.getByRole('button', { name: 'Save feedback' }).click();
@@ -148,6 +149,10 @@ test.describe('reporting and triage', () => {
     await row.click();
 
     let panel = page.getByRole('dialog', { name: title });
+    // The submitter's chosen priority is kept, and a developer was assigned automatically.
+    await expect(panel.getByText('High', { exact: true })).toBeVisible();
+    await expect(panel.getByText('Assigned automatically', { exact: true })).toBeVisible();
+    await expect(panel.getByText('Assigned automatically (submitter)')).toBeVisible();
     await panel.getByRole('button', { name: 'Edit ticket' }).click();
     const form = panel.getByRole('form', { name: 'Edit ticket' });
     await form.getByRole('textbox', { name: /^Title/ }).fill(`${title} (edited)`);
@@ -169,7 +174,9 @@ test.describe('reporting and triage', () => {
     test.skip(info.project.name !== 'laptop', 'laptop keyboard flow');
     await signIn(page, 'coord.one@example.test');
     await page.getByRole('combobox', { name: 'Status' }).selectOption('open');
+    const listed = page.waitForResponse((r) => /\/api\/issues\?.*app=\d+/.test(r.url()));
     await page.getByRole('combobox', { name: 'Application' }).selectOption({ label: 'Costentra' });
+    await listed;
     await expect(page).toHaveURL(/status=open/);
     const first = page.locator('table.issues tbody tr').first();
     const ref = await first.getAttribute('data-ref');
@@ -185,6 +192,12 @@ test.describe('reporting and triage', () => {
     await page.keyboard.press('Enter');
     await expect(page.getByText('Triage saved')).toBeVisible();
     await expect(panel.getByText('set priority from')).toBeVisible();
+    // Quick reassignment from the details, e.g. when the developer is on leave.
+    await panel.getByRole('button', { name: 'Change assigned developer' }).click();
+    await panel.getByRole('combobox', { name: 'Assigned developer', exact: true }).selectOption({ label: 'Keith Symondson' });
+    await panel.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Developer changed')).toBeVisible();
+    await expect(panel.getByText('changed developer from Dev One to Keith Symondson')).toBeVisible();
     await panel.getByRole('button', { name: 'Start work' }).click();
     await expect(panel.getByText('In Progress').first()).toBeVisible();
     await page.keyboard.press('Escape');

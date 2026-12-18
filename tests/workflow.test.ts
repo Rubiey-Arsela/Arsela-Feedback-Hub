@@ -212,7 +212,8 @@ describe('AC3 queue, search, filters and dashboard at 10 apps / 120 active ticke
     await check('view=overdue', 24);
     await check(`app=${targetApps[3]}`, 12);
     await check(`app=${targetApps[3]}&type=bug`, (await api(admin, 'GET', `/issues/dashboard?company=${companyId}&app=${targetApps[3]}`)).json.counts.bugs);
-    await check('assignee=unassigned', 120);
+    // Tickets are auto-assigned to each app's owner; only the two new apps without an owner stay unassigned.
+    await check('assignee=unassigned', 24);
     await check('q=needle', 18);
     const byRef = await api(admin, 'GET', `/issues?q=${encodeURIComponent((await check('q=Scale ticket 42', 1)).json.items[0].ref)}`);
     expect(byRef.json.total).toBe(1);
@@ -366,5 +367,52 @@ describe('submitters edit and delete their own tickets', () => {
     await env.DB.prepare("UPDATE issues SET status = 'closed' WHERE ref = ?").bind(ref).run();
     expect((await api(t.reporter, 'PATCH', `/issues/${ref}/content`, { title: 'Late change' })).status).toBe(403);
     expect((await api(t.reporter, 'POST', `/issues/${ref}/archive`, {})).status).toBe(403);
+  });
+});
+
+describe('automatic developer assignment and submitter priority', () => {
+  it('assigns the app developer on submit (else the owner), emails them, keeps the chosen priority, and can be changed', async () => {
+    const t = await team('Costentra', ['SFR']);
+    const app = ap['Costentra'];
+    // No default developer: the routed owner is assigned.
+    const r1 = await api(t.reporter, 'POST', '/issues', { company_id: co['SFR'], application_id: app, type: 'bug', title: 'Auto owner', description: 'x', priority: 'high' });
+    const d1 = (await api(admin, 'GET', `/issues/${r1.json.ref}`)).json;
+    expect(d1.issue.priority).toBe('high');
+    expect(d1.issue.assignee_id).toBe(d1.issue.triage_owner_id);
+    expect(d1.history.find((h: { field: string }) => h.field === 'assignee')?.note).toBe('Assigned automatically');
+    // The submitter is the tester by default, and can record the result of their own ticket.
+    expect(d1.issue.tester_id).toBe(t.ids.reporter);
+    const people = (await api(admin, 'GET', `/issues/${r1.json.ref}/people`)).json;
+    expect(people.testers.map((u: { id: number }) => u.id)).toContain(t.ids.reporter);
+    expect((await api(admin, 'POST', `/issues/${r1.json.ref}/transition`, { action: 'start' })).status).toBe(200);
+    expect((await api(admin, 'POST', `/issues/${r1.json.ref}/transition`, { action: 'submit_testing', what_changed: 'Fixed', where_to_test: 'Staging' })).status).toBe(200);
+    expect((await api(t.reporter, 'GET', `/issues/${r1.json.ref}`)).json.permissions.recordTest).toBe(true);
+    expect((await api(t.viewer, 'GET', `/issues/${r1.json.ref}`)).json.permissions.recordTest).toBe(false);
+    expect((await api(t.reporter, 'POST', `/issues/${r1.json.ref}/transition`, { action: 'test_result', result: 'pass', notes: 'Works for me' })).status).toBe(200);
+
+    // With a default developer set, they are assigned and get the new-ticket email.
+    expect((await api(admin, 'PATCH', `/admin/applications/${app}`, { default_developer_id: t.ids.dev })).status).toBe(200);
+    const r2 = await api(t.reporter, 'POST', '/issues', { company_id: co['SFR'], application_id: app, type: 'feature', title: 'Auto dev', description: 'x' });
+    const d2 = (await api(admin, 'GET', `/issues/${r2.json.ref}`)).json;
+    expect(d2.issue.assignee_id).toBe(t.ids.dev);
+    expect(d2.issue.priority).toBeNull();
+    const devJobs = await jobs('issue_id = ? AND recipient_email = ?', d2.issue.id, t.emails.devEmail);
+    expect(devJobs.length).toBe(1);
+    expect(devJobs[0].body_text).toContain('Assigned developer:');
+
+    // A submitter cannot pick an invalid priority.
+    expect((await api(t.reporter, 'POST', '/issues', { company_id: co['SFR'], application_id: app, type: 'bug', title: 'Bad', description: 'x', priority: 'urgent' })).status).toBe(400);
+
+    // On leave: an admin reassigns; the reporter cannot.
+    expect((await api(t.reporter, 'PATCH', `/issues/${r2.json.ref}`, { assignee_id: null })).status).toBe(403);
+    expect((await api(admin, 'PATCH', `/issues/${r2.json.ref}`, { assignee_id: d1.issue.triage_owner_id })).status).toBe(200);
+    expect((await api(admin, 'GET', `/issues/${r2.json.ref}`)).json.issue.assignee_id).toBe(d1.issue.triage_owner_id);
+
+    // A default developer who cannot work on this company/app is skipped in favour of the owner.
+    const outsider = await inviteUser(`out-${uniq()}@example.test`, []);
+    await api(admin, 'PATCH', `/admin/applications/${app}`, { default_developer_id: outsider });
+    const r3 = await api(t.reporter, 'POST', '/issues', { company_id: co['SFR'], application_id: app, type: 'bug', title: 'Fallback', description: 'x' });
+    expect((await api(admin, 'GET', `/issues/${r3.json.ref}`)).json.issue.assignee_id).toBe(d1.issue.triage_owner_id);
+    await api(admin, 'PATCH', `/admin/applications/${app}`, { default_developer_id: null });
   });
 });

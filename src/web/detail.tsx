@@ -67,6 +67,11 @@ function IssueBody({ me, d, reload, onGone }: { me: Me; d: D; reload: () => void
   const i = d.issue;
   const p = d.permissions;
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
+  const [editing, setEditing] = useState(false);
+  const ed = useAction(() => {
+    setEditing(false);
+    reload();
+  });
   return (
     <>
       <dl class="meta">
@@ -74,7 +79,7 @@ function IssueBody({ me, d, reload, onGone }: { me: Me; d: D; reload: () => void
         <Meta k="Application" v={i.app_name} />
         <Meta k="Priority" v={<PriorityChip p={i.priority} />} />
         <Meta k="Triage owner" v={i.triage_owner_name || <span style={{ color: 'var(--danger)' }}>Unassigned (admin queue)</span>} />
-        <Meta k="Assigned developer" v={i.assignee_name || <span class="muted">Unassigned</span>} />
+        <Meta k="Assigned developer" v={<AssigneeEditor d={d} reload={reload} />} />
         <Meta k="Tester" v={i.tester_name || <span class="muted">Not nominated</span>} />
         <Meta k="Target date" v={i.target_date ? fmtDate(i.target_date) : <span class="muted">Not set</span>} />
         <Meta k="Affected area" v={i.area || <span class="muted">–</span>} />
@@ -85,6 +90,23 @@ function IssueBody({ me, d, reload, onGone }: { me: Me; d: D; reload: () => void
       </dl>
 
       <Section title="Description">
+        {p.edit && !editing && (
+          <div class="row" style={{ justifyContent: 'flex-end', marginTop: '-2.1rem', marginBottom: '.5rem' }}>
+            <button type="button" class="btn" onClick={() => setEditing(true)}>
+              Edit ticket
+            </button>
+          </div>
+        )}
+        {editing && (
+          <>
+            {ed.err && (
+              <div class="notice notice-error" role="alert" style={{ marginBottom: '.6rem' }}>
+                {ed.err}
+              </div>
+            )}
+            <EditForm issue={i} busy={ed.busy} onCancel={() => setEditing(false)} onSubmit={(b) => ed.run(() => api('PATCH', `/issues/${i.ref}/content`, b), 'Ticket updated')} />
+          </>
+        )}
         <p class="prewrap" style={{ marginTop: 0 }}>
           {i.description}
         </p>
@@ -189,6 +211,55 @@ function IssueBody({ me, d, reload, onGone }: { me: Me; d: D; reload: () => void
   );
 }
 
+/** Shows the assigned developer, with a quick Change for triage owners and admins (e.g. when someone is on leave). */
+function AssigneeEditor({ d, reload }: { d: D; reload: () => void }) {
+  const i = d.issue;
+  const [open, setOpen] = useState(false);
+  const [people, setPeople] = useState<Person[] | null>(null);
+  const [sel, setSel] = useState<string>(String(i.assignee_id ?? ''));
+  const a = useAction(() => {
+    setOpen(false);
+    reload();
+  });
+  const start = () => {
+    setOpen(true);
+    setSel(String(i.assignee_id ?? ''));
+    api<{ developers: Person[] }>('GET', `/issues/${i.ref}/people`)
+      .then((r) => setPeople(r.developers))
+      .catch(() => setPeople([]));
+  };
+  const name = i.assignee_name || <span class="muted">Unassigned</span>;
+  if (!d.permissions.triage) return <>{name}</>;
+  if (!open)
+    return (
+      <span class="row" style={{ gap: '.5rem' }}>
+        {name}
+        <button type="button" class="btn-link" onClick={start} aria-label="Change assigned developer">
+          Change
+        </button>
+      </span>
+    );
+  return (
+    <span class="stack" style={{ gap: '.4rem' }}>
+      <select value={sel} onChange={(e) => setSel((e.target as HTMLSelectElement).value)} aria-label="Assigned developer" disabled={!people}>
+        <option value="">Unassigned</option>
+        {(people ?? []).map((u) => (
+          <option value={u.id}>{u.display_name || u.email}</option>
+        ))}
+      </select>
+      {a.err && <span class="small" style={{ color: 'var(--danger)' }}>{a.err}</span>}
+      <span class="row" style={{ gap: '.4rem' }}>
+        <button type="button" class="btn btn-primary" disabled={a.busy || !people || sel === String(i.assignee_id ?? '')} onClick={() => a.run(() => api('PATCH', `/issues/${i.ref}`, { assignee_id: Number(sel) || null }), 'Developer changed')}>
+          Save
+        </button>
+        <button type="button" class="btn" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </span>
+    </span>
+  );
+}
+
 function describeHistory(h: D): string {
   const v = (x: string | null, map?: Record<string, string>) => (x === null || x === '' ? 'none' : map?.[x] ?? x);
   switch (h.field) {
@@ -276,7 +347,7 @@ function Actions({ me, d, reload, onGone }: { me: Me; d: D; reload: () => void; 
     if (p.triage || p.nominateTester) api('GET', `/issues/${ref}/people`).then(setPeople).catch(() => setPeople(null));
   }, [ref, p.triage]);
   const post = (body: unknown, ok: string) => a.run(() => api('POST', `/issues/${ref}/transition`, body), ok);
-  const any = p.triage || p.start || p.submitForTesting || p.recordTest || p.close || p.reopen || p.handoff || p.archive || p.edit || p.restore;
+  const any = p.triage || p.start || p.submitForTesting || p.recordTest || p.close || p.reopen || p.handoff || p.archive || p.restore;
   const own = d.is_own;
   if (!any) return null;
   void me;
@@ -320,11 +391,6 @@ function Actions({ me, d, reload, onGone }: { me: Me; d: D; reload: () => void; 
             Hand off to secondary
           </button>
         )}
-        {p.edit && (
-          <button class="btn" onClick={() => setForm('edit')}>
-            Edit ticket
-          </button>
-        )}
         {p.archive && (
           <button class="btn btn-danger" onClick={() => setForm('archive')}>
             {own ? 'Delete ticket' : 'Archive (entered in error)'}
@@ -340,7 +406,6 @@ function Actions({ me, d, reload, onGone }: { me: Me; d: D; reload: () => void; 
       {form === 'test' && <TestForm busy={a.busy} onCancel={() => setForm(null)} onSubmit={(b) => post({ action: 'test_result', ...b }, b.result === 'pass' ? 'Test passed' : 'Test failed: returned to In Progress')} />}
       {form === 'close' && <CloseForm status={i.status} busy={a.busy} onCancel={() => setForm(null)} onSubmit={(b) => post({ action: 'close', ...b }, 'Issue closed')} />}
       {form === 'reopen' && <ReasonForm label="Reason for reopening" submit="Reopen issue" busy={a.busy} onCancel={() => setForm(null)} onSubmit={(reason) => post({ action: 'reopen', reason }, 'Issue reopened')} />}
-      {form === 'edit' && <EditForm issue={i} busy={a.busy} onCancel={() => setForm(null)} onSubmit={(b) => a.run(() => api('PATCH', `/issues/${ref}/content`, b), 'Ticket updated')} />}
       {form === 'archive' &&
         (own ? (
           <DeleteConfirm
