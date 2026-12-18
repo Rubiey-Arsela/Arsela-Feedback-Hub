@@ -14,7 +14,7 @@ export const BUILTIN_ICONS: Record<string, string> = {
   costentra: '/icons/costentra.png',
   wirasafe: '/icons/wirasafe.svg',
   beacon: '/icons/beacon.png',
-  haqsatara: '/icons/haqsatara.svg',
+  haqsatara: '/icons/haqsetara.png',
 };
 
 /** Approved app-store hosts. Other install links must be HTTPS. */

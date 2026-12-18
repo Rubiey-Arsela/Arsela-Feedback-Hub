@@ -43,7 +43,7 @@ const SHOWCASE = [
   '/icons/costentra.png',
   '/icons/wirasafe.svg',
   '/icons/beacon.png',
-  '/icons/haqsatara.svg',
+  '/icons/haqsetara.png',
 ];
 
 const COPY = {

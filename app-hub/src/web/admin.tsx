@@ -55,8 +55,8 @@ const ICONS: { key: string; label: string; src: string }[] = [
   },
   {
     key: "haqsatara",
-    label: "Haqsetara (temporary)",
-    src: "/icons/haqsatara.svg",
+    label: "Haqsetara (logo from its site)",
+    src: "/icons/haqsetara.png",
   },
 ];
 

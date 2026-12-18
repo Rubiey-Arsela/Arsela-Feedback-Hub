@@ -22,7 +22,7 @@ describe('staff directory', () => {
     expect(byName['Costentra'].url).toBe('https://costentra-site.pages.dev/');
     expect(byName['WiraSafe'].url).toBe('https://whsapp-admin.pages.dev/');
     expect(byName['Beacon by Arsela']).toMatchObject({ url: 'https://beacon-arsela.pages.dev/', description: 'Budgets, planning and invoicing, with expense approvals, cash flow and financial reports.', category: 'Finance', logo_url: '/icons/beacon.png' });
-    expect(byName['Haqsetara']).toMatchObject({ url: 'https://humanrightsos.pages.dev/login', description: 'A migrant workers app.' });
+    expect(byName['Haqsetara']).toMatchObject({ url: 'https://humanrightsos.pages.dev/login', description: 'A migrant workers app.', logo_url: '/icons/haqsetara.png' });
     // No install options until an admin adds and verifies one (including CoProjecta).
     for (const a of r.json.apps.slice(0, 8)) expect(a.install_options).toEqual([]);
     for (const a of r.json.apps.slice(0, 8)) expect(a.logo_url).toMatch(/^\/(icons|brand)\//);
