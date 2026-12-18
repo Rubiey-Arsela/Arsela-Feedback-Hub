@@ -51,7 +51,7 @@ function mediaTable(rows: MediaRow[], tax: Taxonomy) {
 
 export async function exportDailyDocx(m: EditionMeta, d: DailyData, tax: Taxonomy, mode: 'summary' | 'full'): Promise<Uint8Array> {
   const groups: [string, string][] = [['mmc', 'A. MMC Group'], ['drb_hicom', 'B. DRB-HICOM Group'], ['tradewinds', 'C. Tradewinds Group'], ['albukhary', 'D. Other Albukhary Group'], ['other', 'Other key highlights'], ['market', 'Market, Policy & Other News']]
-  // Wider business news sits in the section of the company it concerns (MMC first).
+  // Wider news sits in the section of the company it concerns (MMC first).
   const top = (id: string): string => {
     let c = tax.byId[id], guard = 0
     while (c && guard++ < 6) {
@@ -66,7 +66,7 @@ export async function exportDailyDocx(m: EditionMeta, d: DailyData, tax: Taxonom
   const wn = d.digest?.items || []
   const children: (Paragraph | Table)[] = [
     new Paragraph({ alignment: AlignmentType.LEFT, children: [new TextRun({ text: 'MMC Group Daily Brief', font: FONT, size: 36, bold: true, color: NAVY })] }),
-    p(`Edition of ${fmt(m.edition_date)} · Combined news: supplied by GSC and wider business news`, { color: '6B7280' }),
+    p(`Edition of ${fmt(m.edition_date)} · Combined news: supplied by GSC and wider news`, { color: '6B7280' }),
     ...notices(m),
     h('Key Highlights', HeadingLevel.HEADING_1),
   ]
@@ -82,11 +82,11 @@ export async function exportDailyDocx(m: EditionMeta, d: DailyData, tax: Taxonom
       children.push(new Paragraph({ spacing: { after: 120 }, children: [new TextRun({ text: [x.publisher, x.article_date && fmt(x.article_date)].filter(Boolean).join(' · ') + (x.url ? ' · ' : ''), font: FONT, size: 19, color: '6B7280' }), ...(x.url ? [link('Original article', x.url)] : [])] }))
     }
     if (ws.length) {
-      children.push(p(`Wider business news — AI-compiled. Not reviewed by GSC; check the original source before relying on any item.`, { size: 18, color: '5B3FA8', italics: true }))
+      children.push(p('Wider news', { size: 18, color: '6B7280', italics: true }))
       for (const it of mode === 'full' ? ws : ws.slice(0, 5)) {
         children.push(new Paragraph({ spacing: { before: 100, after: 40 }, children: [new TextRun({ text: it.headline, font: FONT, size: 21, bold: true, color: NAVY })] }))
         if (it.what) children.push(new Paragraph({ children: [new TextRun({ text: 'What happened: ', bold: true, font: FONT, size: 20 }), new TextRun({ text: it.what, font: FONT, size: 20 })] }))
-        if (mode === 'full' && it.impact) children.push(new Paragraph({ children: [new TextRun({ text: 'Impact (AI-generated): ', bold: true, font: FONT, size: 20 }), new TextRun({ text: it.impact, font: FONT, size: 20 })] }))
+        if (mode === 'full' && it.impact) children.push(new Paragraph({ children: [new TextRun({ text: 'Impact: ', bold: true, font: FONT, size: 20 }), new TextRun({ text: it.impact, font: FONT, size: 20 })] }))
         if (it.source) children.push(p(`Source: ${it.source}${it.source_date ? ' · ' + fmt(it.source_date) : ''}`, { size: 19, color: '6B7280' }))
       }
     }

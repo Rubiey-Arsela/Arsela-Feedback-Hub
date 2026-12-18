@@ -406,3 +406,7 @@ mark.rn { padding: 0 .1em; border-radius: 3px; cursor: pointer; color: inherit; 
 .ind-ed > summary { cursor: pointer; }
 .clamp3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .clamp1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
+.chip-wn { background: #eaf1f8; color: #1f4e79; border: 1px solid #d3e1ef; }
+:root[data-theme=dark] .chip-wn { background: #1b2a3b; color: #a9c8e8; border-color: #2a3e55; }
+.insight.wn { background: #f4f8fc; }
+:root[data-theme=dark] .insight.wn { background: #172331; }

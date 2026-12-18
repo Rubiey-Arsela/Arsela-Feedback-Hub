@@ -583,7 +583,7 @@ admin.post('/daily/digest', async (c) => {
   for (const { row, digest } of work) {
     const data = safeJson<DailyData>(row.data, emptyDaily())
     if (digest) data.digest = digest; else delete data.digest
-    await writeWorking(c, row, data, 'digest', digest ? `Added wider business news (${digest.items.length} items, AI-compiled), filed by article date` : 'Removed wider business news: its articles are filed under their own date')
+    await writeWorking(c, row, data, 'digest', digest ? `Added wider news (${digest.items.length} items), filed by article date` : 'Removed wider news: its articles are filed under their own date')
     saved.push(row.id)
   }
   return c.json({ ok: true, saved, plan })

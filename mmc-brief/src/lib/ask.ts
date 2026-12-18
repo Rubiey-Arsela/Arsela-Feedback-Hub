@@ -58,8 +58,8 @@ export function buildDocs(tax: Taxonomy, rows: EditionRow[], s: Session): Doc[] 
         const ws = [...new Set(it.company_ids.map((c) => tax.byId[c]?.group_id))]
         docs.push({
           ...base, id: `${r.id}:${it.id}`, kind: 'daily_digest', title: it.headline, body: it.what,
-          extra: [{ label: 'Impact (AI-generated)', text: it.impact }].filter((e) => e.text), companies: it.company_ids,
-          group: ws.length === 1 ? (ws[0] as any) : 'shared', source: `${it.source} — wider business news (AI-compiled)`, url: '', date: it.source_date, anchor: `wn-${it.id}`,
+          extra: [{ label: 'Impact', text: it.impact }].filter((e) => e.text), companies: it.company_ids,
+          group: ws.length === 1 ? (ws[0] as any) : 'shared', source: `${it.source} — wider news`, url: '', date: it.source_date, anchor: `wn-${it.id}`,
         })
       }
     } else {

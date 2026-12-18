@@ -204,7 +204,7 @@ function renderEditionBar(ed) {
   }
   bar.innerHTML = `${nav}
     ${m ? `<div class="row">${statusChips(m)}</div>
-    <div class="ed-meta"><span>${m.type === 'daily' ? 'Combined news: <b>supplied by GSC</b> and <b>wider business news</b>' : `Prepared by <b>${esc(m.owner)}</b>`}</span>
+    <div class="ed-meta"><span>${m.type === 'daily' ? 'Combined news: <b>supplied by GSC</b> and <b>wider news</b>' : `Prepared by <b>${esc(m.owner)}</b>`}</span>
       ${m.period_start ? `<span>Coverage <b>${esc(fmtShort(m.period_start))} – ${esc(fmtDate(m.period_end))}</b></span>` : ''}
       ${m.published_at ? `<span class="hide-sm">Published <b>${esc(fmtTs(m.published_at))}</b></span>` : ''}</div>` : ''}
     <span class="spacer"></span>
@@ -367,7 +367,7 @@ function dailyKpis(v) {
     <div class="kpi"><div class="v">${hs.length}</div><div class="l">GSC key highlights</div><div class="s">in current filter</div></div>
     <div class="kpi"><div class="v"><span class="dot dot-mmc"></span> ${mmc + wnMmc}</div><div class="l">MMC Group stories</div><div class="s">${mmc} GSC · ${wnMmc} wider news</div></div>
     <div class="kpi"><div class="v"><span class="dot dot-ab"></span> ${hs.length - mmc + wnAb}</div><div class="l">Albukhary Group stories</div><div class="s">${hs.length - mmc} GSC · ${wnAb} wider news</div></div>
-    ${supplied ? `<div class="kpi"><div class="v">${st.source_records}</div><div class="l">Media records</div><div class="s">${st.unique_stories} unique stories</div></div>` : d.digest?.items?.length ? `<div class="kpi"><div class="v">${digestItems(d).length}</div><div class="l">Wider business news</div><div class="s">AI-compiled, sorted into the sections below</div></div>` : ''}
+    ${supplied ? `<div class="kpi"><div class="v">${st.source_records}</div><div class="l">Media records</div><div class="s">${st.unique_stories} unique stories</div></div>` : d.digest?.items?.length ? `<div class="kpi"><div class="v">${digestItems(d).length}</div><div class="l">Wider news</div><div class="s">sorted into the sections below</div></div>` : ''}
     <div class="kpi"><div class="v">${v.changes.previous ? st.new_stories : '—'}</div><div class="l">New stories</div><div class="s">${v.changes.previous ? `${st.continuing_stories} continuing` : 'no earlier edition'}</div></div>
   </div>`
 }
@@ -379,7 +379,7 @@ function renderDailySummary(view, ed) {
   const groups = SECTION_ORDER.map((g) => [g, hs.filter((h) => h.group === g), wn.filter((it) => (g === 'other' ? false : wnGroup(it) === g))]).filter(([, l, w]) => l.length || w.length)
   view.innerHTML = `${demoBanner(m)}
     <div class="hero"><div><div class="eyebrow">Daily Brief · MMC Group Media Monitoring</div><h1>${esc(fmtDate(m.edition_date, { dow: true }))}</h1>
-      <p>Combined news for MMC Group and the Albukhary Group: news supplied by GSC and wider business news.</p></div></div>
+      <p>Combined news for MMC Group and the Albukhary Group: news supplied by GSC and wider news.</p></div></div>
     ${filterBar()}
     <div style="margin-top:1rem">${dailyKpis(v)}</div>
     <div class="grid g-side" style="margin-top:1rem">
@@ -445,15 +445,15 @@ function renderDailyReport(view, ed) {
     ${showAB && (supplied || staffView) ? sectionTitle(++n, 'Other Albukhary Group Media Coverage') + (supplied ? mediaTable(d.others_table, v.clusters.others, 'others_table') : notSupplied) : ''}
     ${supplied || staffView ? sectionTitle(++n, 'Front-Page Business News Highlights') : ''}
     ${!supplied ? (staffView ? notSupplied : '') : d.front_page.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Headline</th><th>Media title</th><th>Attachment</th></tr></thead><tbody>${d.front_page.map((f) => `<tr id="fp-${esc(f.id)}"><td class="nowrap">${esc(fmtShort(f.date))}</td><td>${esc(f.headline)} ${f.lang && f.lang !== 'en' ? `<span class="lang">${LANG[f.lang] || esc(f.lang)}</span>` : ''}</td><td>${esc(f.media)}</td><td>${f.attachment ? `<a href="/api/attachments/${esc(f.attachment)}" target="_blank" rel="noopener">View</a>` : '<span class="muted">Not supplied</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No front-page records.</div>'}
-    ${wnBy('market').length || (d.digest?.watch?.length && S.group === 'all' && !S.company) ? `<div id="sec-wn">${sectionTitle(++n, 'Market, Policy & Other News')}${wnBlock(wnBy('market'))}${d.digest?.watch?.length && S.group === 'all' && !S.company ? `<section class="panel" style="margin-top:.8rem"><h3 style="margin-top:0">Signals and watch items <span class="chip chip-ai">AI-compiled</span></h3><ol class="takeaways">${d.digest.watch.map((w) => `<li>${esc(w)}</li>`).join('')}</ol></section>` : ''}</div>` : ''}
+    ${wnBy('market').length || (d.digest?.watch?.length && S.group === 'all' && !S.company) ? `<div id="sec-wn">${sectionTitle(++n, 'Market, Policy & Other News')}${wnBlock(wnBy('market'))}${d.digest?.watch?.length && S.group === 'all' && !S.company ? `<section class="panel" style="margin-top:.8rem"><h3 style="margin-top:0">Signals and watch items</h3><ol class="takeaways">${d.digest.watch.map((w) => `<li>${esc(w)}</li>`).join('')}</ol></section>` : ''}</div>` : ''}
     ${d.takeaways?.length ? sectionTitle('•', 'Overall Key Takeaways', '<span class="chip chip-grey">as supplied by GSC</span>') + `<section class="panel"><ul class="takeaways">${d.takeaways.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}`
   wireFilterBar(view)
   $$('[data-jump]', view).forEach((b) => b.addEventListener('click', () => scrollToAnchor(b.dataset.jump)))
 }
 
 
-// ------------------------------------------------- wider business news
-const WN_NOTE = 'AI-compiled. Separate from GSC’s media monitoring and not reviewed by GSC. Check the original source before relying on any item.'
+// ------------------------------------------------------------ wider news
+const WN_NOTE = 'Check the original source before relying on any item.'
 function digestRank(it) {
   const gs = it.company_ids.map(wsOfCompany)
   return gs.includes('mmc') ? 0 : gs.includes('albukhary') ? 1 : 2
@@ -484,23 +484,23 @@ function wnGroup(it) {
 }
 function wnList(items, limit) {
   const shown = limit ? items.slice(0, limit) : items
-  return `<div class="panel brief-list">${shown.map((it) => `<details class="bl-item" id="wn-${esc(it.id)}"><summary><span class="bl-h">${esc(it.headline)}</span><span class="bl-m"><span class="chip chip-ai">Wider news · AI</span> ${esc(it.company_ids.map(companyName).slice(0, 2).join(' · ') || 'Market & policy')}${it.source ? ' · ' + esc(it.source) : ''}</span></summary>
-    ${it.what ? `<p><span class="lbl">What happened</span>${esc(it.what)}</p>` : ''}${it.impact ? `<div class="insight ai"><span class="lbl">Impact · AI-generated</span>${esc(it.impact)}</div>` : ''}</details>`).join('')}</div>`
+  return `<div class="panel brief-list">${shown.map((it) => `<details class="bl-item" id="wn-${esc(it.id)}"><summary><span class="bl-h">${esc(it.headline)}</span><span class="bl-m"><span class="chip chip-wn">Wider news</span> ${esc(it.company_ids.map(companyName).slice(0, 2).join(' · ') || 'Market & policy')}${it.source ? ' · ' + esc(it.source) : ''}</span></summary>
+    ${it.what ? `<p><span class="lbl">What happened</span>${esc(it.what)}</p>` : ''}${it.impact ? `<div class="insight wn"><span class="lbl">Impact</span>${esc(it.impact)}</div>` : ''}</details>`).join('')}</div>`
 }
 function wnBlock(items, opts = {}) {
   if (!items.length) return ''
-  const head = `<div class="wn-sub"><span>Wider business news</span><span class="chip chip-ai" title="${esc(WN_NOTE)}">AI-compiled</span><span class="tiny muted" title="${esc(WN_NOTE)}">${plural(items.length, 'item')} · not reviewed by GSC — check the source before relying on it</span></div>`
+  const head = `<div class="wn-sub"><span>Wider news</span><span class="tiny muted" title="${esc(WN_NOTE)}">${plural(items.length, 'item')}</span></div>`
   if (opts.compact) return head + wnList(items, opts.limit) + (opts.limit && items.length > opts.limit ? `<p style="margin:.4rem 0 0"><button class="btn btn-sm" data-goreport="wn">See all ${items.length} in the Full Report →</button></p>` : '')
-  if (S.mode === 'table') return head + `<div class="table-wrap"><table class="data"><thead><tr><th>Headline</th><th>Relevant to</th><th>What happened</th><th>Impact (AI)</th><th>Source</th></tr></thead><tbody>${items.map((it) => `<tr id="wn-${esc(it.id)}"><td><b>${esc(it.headline)}</b></td><td class="small">${esc(it.company_ids.map(companyName).join(', ') || '—')}</td><td class="small">${esc(it.what)}</td><td class="small">${esc(it.impact)}</td><td class="small">${esc(it.source)}${it.source_date ? ' · ' + esc(fmtShort(it.source_date)) : ''}</td></tr>`).join('')}</tbody></table></div>`
+  if (S.mode === 'table') return head + `<div class="table-wrap"><table class="data"><thead><tr><th>Headline</th><th>Relevant to</th><th>What happened</th><th>Impact</th><th>Source</th></tr></thead><tbody>${items.map((it) => `<tr id="wn-${esc(it.id)}"><td><b>${esc(it.headline)}</b></td><td class="small">${esc(it.company_ids.map(companyName).join(', ') || '—')}</td><td class="small">${esc(it.what)}</td><td class="small">${esc(it.impact)}</td><td class="small">${esc(it.source)}${it.source_date ? ' · ' + esc(fmtShort(it.source_date)) : ''}</td></tr>`).join('')}</tbody></table></div>`
   return head + `<div class="stories">${items.map(digestCard).join('')}</div>`
 }
 function digestCard(it) {
   const r = digestRank(it)
   return `<article class="story wn ${r === 1 ? 'ab' : r === 2 ? 'neutral' : ''}" id="wn-${esc(it.id)}">
-    <div class="story-top"><span class="chip chip-ai" title="${esc(WN_NOTE)}">AI-compiled</span>${it.company_ids.length ? `<span class="tiny muted">Relevant to:</span> ${companyChips(it.company_ids)}` : ''}${it.pillars.map((p) => `<span class="chip chip-grey">${esc(p)}</span>`).join('')}</div>
+    <div class="story-top"><span class="chip chip-wn">Wider news</span>${it.company_ids.length ? `<span class="tiny muted">Relevant to:</span> ${companyChips(it.company_ids)}` : ''}${it.pillars.map((p) => `<span class="chip chip-grey">${esc(p)}</span>`).join('')}</div>
     <h3>${esc(it.headline)}</h3>
     ${it.what ? `<p><span class="lbl">What happened</span>${esc(it.what)}</p>` : ''}
-    ${it.impact ? `<div class="insight ai"><span class="lbl">Impact · AI-generated</span>${esc(it.impact)}</div>` : ''}
+    ${it.impact ? `<div class="insight wn"><span class="lbl">Impact</span>${esc(it.impact)}</div>` : ''}
     <div class="story-meta">${it.source ? `<span>Source: ${esc(it.source)}</span>` : ''}${it.source_date ? `<span>${esc(fmtDate(it.source_date))}</span>` : ''}</div>
   </article>`
 }
@@ -765,7 +765,7 @@ const SUGGESTIONS = [
   'What is the latest coverage of Proton?',
 ]
 function evidenceCard(e) {
-  const label = { daily_highlight: 'Daily · key highlight', daily_media: 'Daily · media record', daily_front_page: 'Daily · front page', weekly_item: 'Weekly · news item', weekly_watch: 'Weekly · watchlist', weekly_pulse: 'Weekly · Macro Pulse', daily_digest: 'Daily · wider business news (AI-compiled)' }[e.kind]
+  const label = { daily_highlight: 'Daily · key highlight', daily_media: 'Daily · media record', daily_front_page: 'Daily · front page', weekly_item: 'Weekly · news item', weekly_watch: 'Weekly · watchlist', weekly_pulse: 'Weekly · Macro Pulse', daily_digest: 'Daily · wider news' }[e.kind]
   return `<div class="evidence"><div class="row"><span class="chip ${e.report_type === 'daily' ? 'chip-mmc' : 'chip-grey'}">${esc(label)}</span><span class="small muted">Edition ${esc(fmtDate(e.edition_date))}</span>${e.is_demo ? '<span class="chip chip-demo">demo</span>' : ''}${(e.companies || []).filter((c) => S.companies[c]).slice(0, 3).map((c) => `<span class="chip ${wsOfCompany(c) === 'albukhary' ? 'chip-ab' : 'chip-mmc'}">${esc(companyName(c))}</span>`).join('')}</div>
     <h4>${esc(e.title)}</h4>${e.body ? `<p class="small" style="margin:.2rem 0">${esc(e.body)}</p>` : ''}
     ${e.extra.map((x) => `<p class="small" style="margin:.25rem 0"><b>${esc(x.label)}:</b> ${esc(x.text)}</p>`).join('')}
@@ -920,7 +920,7 @@ function adminImport(av) {
     <textarea class="input" id="impText" rows="14" placeholder="A. Key highlights for MMC Group&#10;&#10;1. Headline&#10;Brief: …&#10;Insight: …&#10;&#10;MMC GROUP OF COMPANIES&#10;Date&#9;Headline&#9;Company&#9;Media Title&#10;…"></textarea>
     <div class="row" style="margin-top:.6rem"><button class="btn" id="impPrev">Preview</button><button class="btn btn-primary" id="impSave" disabled>Save as draft</button><span class="small muted" id="impMsg"></span></div></section>
     <div id="impOut"></div>
-    <section class="panel" style="margin-top:1rem"><h2>Add the wider business news digest <span class="chip chip-ai">AI-compiled</span></h2>
+    <section class="panel" style="margin-top:1rem"><h2>Add the wider news digest</h2>
       <p class="small muted">Upload the digest (PDF or text). Each day's items are added to that day's edition as a separate, labelled section — never mixed into GSC's highlights — and the edition returns to draft for approval. Days without a GSC report are skipped.</p>
       <div class="row"><input class="input" type="file" id="wnFile" accept=".pdf,.txt"><button class="btn" id="wnPrev">Preview</button><button class="btn btn-primary" id="wnSave" disabled>Add to editions</button></div>
       <div id="wnOut" style="margin-top:.8rem"></div></section>`
@@ -940,7 +940,7 @@ function adminImport(av) {
   $('#wnSave').addEventListener('click', async () => {
     const r = await wnSend('save'); if (!r) return
     if (!r.ok) return toast(r.error || 'Save failed', 6000)
-    toast(`Wider business news items added to ${plural(r.saved.length, 'edition')} as new drafts. Submit them for approval from Editions.`, 6000)
+    toast(`Wider news items added to ${plural(r.saved.length, 'edition')} as new drafts. Submit them for approval from Editions.`, 6000)
     await refreshBoot(); S.adminTab = 'editions'; renderAdmin($('#view'))
   })
   let last = null
