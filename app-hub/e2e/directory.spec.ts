@@ -5,11 +5,13 @@ const SOW_APPS: [name: string, url: string | null][] = [
   ['Arsela Feedback Hub', FEEDBACK],
   ['CoProjecta', 'https://coprojecta.pages.dev/api/auth/arsela/start'],
   ['Coordinatra', 'https://coordinatra.pages.dev/'],
-  ['Maida Vale Weekly Brief', 'https://maida-vale-weekly-brief.pages.dev/auth/arsela/start'],
+  ['Maida Vale Weekly Brief', 'https://maida-vale-weekly-brief.pages.dev/'],
   ['Costentra', 'https://costentra-site.pages.dev/'],
   ['WiraSafe', 'https://whsapp-admin.pages.dev/'],
   ['Beacon by Arsela', 'https://beacon-arsela.pages.dev/api/auth/arsela/start'],
   ['Haqsetara', 'https://humanrightsos.pages.dev/login'],
+  ['Evolusi Learning', 'https://evolusilearning.com/en/home'],
+  ['Comentrix', 'https://comentrix.pages.dev/'],
 ];
 
 const card = (page: import('@playwright/test').Page, name: string) => page.locator(`li.card[data-app="${name}"]`);

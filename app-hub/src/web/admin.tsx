@@ -58,6 +58,16 @@ const ICONS: { key: string; label: string; src: string }[] = [
     label: "Haqsetara (logo from its site)",
     src: "/icons/haqsetara.png",
   },
+  {
+    key: "evolusi",
+    label: "Evolusi Learning (logo from its site)",
+    src: "/icons/evolusi.png",
+  },
+  {
+    key: "comentrix",
+    label: "Comentrix (logo from its site)",
+    src: "/icons/comentrix.png",
+  },
 ];
 
 const URL_LABELS: Record<Platform, string> = {

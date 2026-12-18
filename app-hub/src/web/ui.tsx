@@ -44,6 +44,8 @@ const SHOWCASE = [
   '/icons/wirasafe.svg',
   '/icons/beacon.png',
   '/icons/haqsetara.png',
+  '/icons/evolusi.png',
+  '/icons/comentrix.png',
 ];
 
 const COPY = {

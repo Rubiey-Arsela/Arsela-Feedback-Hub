@@ -42,7 +42,7 @@ The App Hub is now a sign-in provider (OpenID Connect) for the listed apps, live
 | --- | --- |
 | CoProjecta | **Live since 18 Dec 2026.** Its card opens `https://coprojecta.pages.dev/api/auth/arsela/start`, so people signed in to the App Hub go straight in. It matches people by email to their existing CoProjecta account and never creates accounts. Code is on branch `claude/vigilant-fermat-030cfu` in the coprojecta repo (not yet merged to main). |
 | Beacon by Arsela | **Live since 18 Dec 2026, Sign in with Arsela only (no Beacon passwords).** Beacon's server now checks sign-in for all its data; before this, its data and user passwords could be read and changed by anyone with the link. People must also be Active in Beacon's Admin > Users (matched by email). Merged into Beacon's main branch, which Cloudflare builds automatically. |
-| Maida Vale Weekly Brief | Staff tab has "Sign in with Arsela" (code on branch `claude/vigilant-fermat-030cfu` in the weeklybrief repo). Arsela sign-ins are view-only unless the email is in `app_settings.arsela_editor_emails`. Reader Access (name + shared code) is unchanged. Registered in the live App Hub, secrets set, database updated; the live deploy is waiting for approval. |
+| Maida Vale Weekly Brief | Staff tab has "Sign in with Arsela" (code on branch `claude/vigilant-fermat-030cfu` in the weeklybrief repo). Arsela sign-ins are view-only unless the email is in `app_settings.arsela_editor_emails`. Reader Access (name + shared code) is unchanged. Registered in the live App Hub, secrets set, database updated; the live deploy is waiting for approval. The App Hub card change waits in `pending-migrations/` until then. |
 | Coordinatra, Costentra, WiraSafe, Haqsetara | Keith's apps: his changes are needed |
 | Arsela Feedback Hub | Stays the source of accounts for now (the App Hub reads its users), so it does not use Sign in with Arsela |
 
@@ -144,3 +144,11 @@ In a Claude cloud session, the page files are bundled into the Worker because th
 To change the Feedback Hub address (e.g. the company domain), set `FEEDBACK_HUB_URL` in `env.production` in `wrangler.jsonc`, then redeploy.
 
 `IDENTITY_DB` is the live Feedback Hub database. Its wrangler environment there is named "staging". The App Hub only reads its `users` table. **Never** apply the `identity-dev/` files to it: they are for local use only.
+
+## Evolusi Learning and Comentrix (added 18 Dec 2026)
+
+- **Evolusi Learning** (training platform): https://evolusilearning.com/en/home
+- **Comentrix** (policy compliance): https://comentrix.pages.dev/
+- Logos are taken from each app's own site.
+- Like other apps not assigned to a company, only Arsela staff and admins can open them for now. Change this under **Who can open it**.
+- Neither is connected to "Sign in with Arsela" yet, so people sign in to them separately.

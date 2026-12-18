@@ -12,20 +12,22 @@ describe('staff directory', () => {
     const r = await api(cookie, 'GET', '/api/apps');
     expect(r.status).toBe(200);
     const names = r.json.apps.map((a: any) => a.name);
-    expect(names.slice(0, 8)).toEqual(['Arsela Feedback Hub', 'CoProjecta', 'Coordinatra', 'Maida Vale Weekly Brief', 'Costentra', 'WiraSafe', 'Beacon by Arsela', 'Haqsetara']);
+    expect(names.slice(0, 10)).toEqual(['Arsela Feedback Hub', 'CoProjecta', 'Coordinatra', 'Maida Vale Weekly Brief', 'Costentra', 'WiraSafe', 'Beacon by Arsela', 'Haqsetara', 'Evolusi Learning', 'Comentrix']);
     const byName = Object.fromEntries(r.json.apps.map((a: any) => [a.name, a]));
     expect(byName['Arsela Feedback Hub'].url).toBe('https://feedback.test/');
     expect(byName['Arsela Feedback Hub'].featured).toBe(true);
     expect(byName['CoProjecta'].url).toBe('https://coprojecta.pages.dev/api/auth/arsela/start');
     expect(byName['Coordinatra'].url).toBe('https://coordinatra.pages.dev/');
-    expect(byName['Maida Vale Weekly Brief'].url).toBe('https://maida-vale-weekly-brief.pages.dev/auth/arsela/start');
+    expect(byName['Maida Vale Weekly Brief'].url).toBe('https://maida-vale-weekly-brief.pages.dev/');
     expect(byName['Costentra'].url).toBe('https://costentra-site.pages.dev/');
     expect(byName['WiraSafe'].url).toBe('https://whsapp-admin.pages.dev/');
     expect(byName['Beacon by Arsela']).toMatchObject({ url: 'https://beacon-arsela.pages.dev/api/auth/arsela/start', description: 'Budgets, planning and invoicing, with expense approvals, cash flow and financial reports.', category: 'Finance', logo_url: '/icons/beacon.png' });
     expect(byName['Haqsetara']).toMatchObject({ url: 'https://humanrightsos.pages.dev/login', description: 'A migrant workers app.', logo_url: '/icons/haqsetara.png' });
+    expect(byName['Evolusi Learning']).toMatchObject({ url: 'https://evolusilearning.com/en/home', category: 'Training', logo_url: '/icons/evolusi.png' });
+    expect(byName['Comentrix']).toMatchObject({ url: 'https://comentrix.pages.dev/', category: 'Compliance', logo_url: '/icons/comentrix.png' });
     // No install options until an admin adds and verifies one (including CoProjecta).
-    for (const a of r.json.apps.slice(0, 8)) expect(a.install_options).toEqual([]);
-    for (const a of r.json.apps.slice(0, 8)) expect(a.logo_url).toMatch(/^\/(icons|brand)\//);
+    for (const a of r.json.apps.slice(0, 10)) expect(a.install_options).toEqual([]);
+    for (const a of r.json.apps.slice(0, 10)) expect(a.logo_url).toMatch(/^\/(icons|brand)\//);
   });
 
   it('exposes the configurable feedback URL and changes with configuration', async () => {

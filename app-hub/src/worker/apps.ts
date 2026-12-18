@@ -15,6 +15,8 @@ export const BUILTIN_ICONS: Record<string, string> = {
   wirasafe: '/icons/wirasafe.svg',
   beacon: '/icons/beacon.png',
   haqsatara: '/icons/haqsetara.png',
+  evolusi: '/icons/evolusi.png',
+  comentrix: '/icons/comentrix.png',
 };
 
 /** Approved app-store hosts. Other install links must be HTTPS. */

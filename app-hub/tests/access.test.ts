@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { adminCookie, api, appBody, staffCookie } from './helpers';
 
-const ALL = ['Arsela Feedback Hub', 'CoProjecta', 'Coordinatra', 'Maida Vale Weekly Brief', 'Costentra', 'WiraSafe', 'Beacon by Arsela', 'Haqsetara'];
+const ALL = ['Arsela Feedback Hub', 'CoProjecta', 'Coordinatra', 'Maida Vale Weekly Brief', 'Costentra', 'WiraSafe', 'Beacon by Arsela', 'Haqsetara', 'Evolusi Learning', 'Comentrix'];
 
 async function openable(cookie: string | null) {
   const apps = (await api(cookie, 'GET', '/api/apps')).json.apps as any[];
