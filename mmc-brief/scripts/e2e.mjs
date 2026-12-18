@@ -91,6 +91,15 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
 await signIn(page, cB.code, 'E2E reader B')
 await page.goto(base + '/#/daily/D-2026-12-18/summary'); await page.waitForSelector('.story')
 ok(await page.locator('.story').count() > 0, 'daily summary renders stories')
+ok(await page.waitForSelector('.tour-card', { timeout: 5000 }).then(() => true).catch(() => false), 'guided tour opens on first visit')
+let tourSteps = 0
+while (await page.locator('.tour-card').count() && tourSteps < 30) { await page.click('.tour-card [data-t=next]'); tourSteps++; await page.waitForTimeout(80) }
+ok(tourSteps >= 8 && !(await page.locator('.tour').count()), `tour steps through to the end (${tourSteps} steps)`)
+await page.reload(); await page.waitForSelector('.story'); await page.waitForTimeout(1200)
+ok(!(await page.locator('.tour').count()), 'tour does not reopen once seen')
+await page.click('#guideBtn'); await page.click('[data-gm=guide]')
+ok(await page.locator('.modal-guide .guide-sec').count() >= 6, 'written guide opens from Guide button')
+await page.keyboard.press('Escape')
 if (shots) await page.screenshot({ path: `${shots}/readerB-daily.png`, fullPage: true })
 await page.close()
 
@@ -120,6 +129,7 @@ await p2.goto(`${base}/#/daily/D-2026-12-16/summary`); await p2.waitForSelector(
 if (shots) await p2.screenshot({ path: `${shots}/dark-daily.png`, fullPage: true })
 
 const mob = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true })
+await mob.addInitScript(() => localStorage.setItem('mmcb-tour-off', '1'))
 const p3 = await mob.newPage()
 p3.on('pageerror', (e) => errors.push(e.message))
 await signIn(p3, adminCode, 'E2E mobile')

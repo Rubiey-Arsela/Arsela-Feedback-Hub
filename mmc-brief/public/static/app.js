@@ -151,9 +151,11 @@ async function boot() {
     document.documentElement.dataset.theme = next
     try { localStorage.setItem('mmcb-theme', next) } catch (e) {}
   })
+  $('#guideBtn').addEventListener('click', (e) => openGuideMenu(e.currentTarget))
   const notice = new URLSearchParams(location.search).get('notice')
   if (notice) { toast(notice === 'share_expired' ? 'That shared link has expired. Showing the latest edition.' : 'That shared edition is not available to your access code.'); history.replaceState(null, '', '/' + location.hash) }
   await route(true)
+  maybeAutoTour()
 }
 
 // --------------------------------------------------------------- render
@@ -1364,4 +1366,127 @@ async function adminNotes(av, kind = '') {
       <td class="nowrap">${n.kind === 'feedback' ? `<button class="btn btn-sm" data-done="${esc(n.id)}" data-st="${n.status === 'done' ? 'open' : 'done'}">${n.status === 'done' ? 'Reopen' : 'Mark done'}</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Nothing yet.</td></tr>'}</tbody></table></div></section>`
   $$('[data-k]', av).forEach((b) => b.addEventListener('click', () => adminNotes(av, b.dataset.k)))
   $$('[data-done]', av).forEach((b) => b.addEventListener('click', async () => { await api(`/api/notes/${b.dataset.done}`, { method: 'PUT', body: { status: b.dataset.st } }); adminNotes(av, kind) }))
+}
+
+// ------------------------------------------------------------- Guide & tour
+// A short guided tour on first visit (per person, per browser) and a written guide,
+// both reachable from the Guide button. Steps whose element is not on screen are skipped,
+// so readers never see editor-only steps.
+const TOUR_KEY = () => 'mmcb-tour-v1:' + (S.me?.email || '')
+function maybeAutoTour() {
+  let seen = true
+  try { seen = !!(localStorage.getItem(TOUR_KEY()) || localStorage.getItem('mmcb-tour-off')) } catch {}
+  if (!seen && !new URLSearchParams(location.search).has('notour')) setTimeout(() => startTour(), 700)
+}
+function openGuideMenu(anchor) {
+  const p = popover(anchor, `<div class="menu" role="menu"><button data-gm="tour">▶ Take the tour <span class="tiny muted">· 1 minute</span></button><button data-gm="guide">📖 How to use the Brief</button></div>`)
+  $$('[data-gm]', p).forEach((b) => b.addEventListener('click', () => { closePops(); b.dataset.gm === 'tour' ? startTour() : openGuide() }))
+}
+function tourSteps() {
+  const daily = S.product === 'daily'
+  return [
+    { title: 'Welcome to the MMC Group Brief', body: 'A one-minute tour of how to read the Brief. Use Next, or the arrow keys. You can replay it any time from <b>Guide</b> at the top right.' },
+    { sel: '#productSwitch', title: 'Daily or Weekly', body: '<b>Daily Brief</b>: media monitoring for MMC Group and the Albukhary Group. <b>Weekly Brief</b>: strategic intelligence for the week.' },
+    { sel: daily ? '.ed-nav' : '#edSel', title: 'Choose the edition', body: daily ? 'The latest edition opens first. Use ‹ and › to step a day, or the date to pick from the calendar.' : 'Pick any week from the list.' },
+    { sel: '#tabs', title: 'Sections', body: '<b>Executive Summary</b>: a two-minute read. <b>Full Report</b>: every story in full. <b>Ask</b>: question past editions. <b>Trends</b>, <b>Macro Indicators</b> and <b>Search Archive</b> for the wider picture.' },
+    { sel: '.filterbar', tab: 'summary', title: 'Focus on a group or company', body: 'Filter by group or by company. Every count, section and story on the page follows the filter.' },
+    { sel: '.kpis', tab: 'summary', title: 'At a glance', body: 'How many key highlights there are today, how many touch MMC Group and the Albukhary Group, and what is new since the previous edition.' },
+    { sel: '.panel-navy', tab: 'summary', title: 'Executive highlights', body: 'The day\u2019s key stories in order. Click a headline to jump to the full story.' },
+    { sel: '.story', tab: 'summary', title: 'Reading a story', body: 'Company, headline (opens the original article), the <b>Brief</b>, and <b>Insight</b>: tap it to see what it means for the group. Source and date sit at the bottom.' },
+    { sel: '#sec-wn + .ind-chips', tab: 'summary', title: 'Wider news, by industry', body: 'Business news beyond GSC\u2019s monitoring, sorted by industry. Tap an industry to show only that one; tap a headline to open <b>What happened</b> and <b>Impact</b>. A blue dot marks news linked to MMC.' },
+    { sel: '#noteBar', tab: 'summary', title: 'Notes, feedback and highlights', body: '<b>Add note</b> and <b>Feedback</b>: click, then click a story. <b>Highlight</b>: select any text and pick a colour. Only you and the Brief\u2019s administrators can see them.' },
+    { sel: '#exportBtn', title: 'Share and export', body: '<b>Share</b> sends a protected link; recipients still sign in with their own code. <b>Export</b> gives a Word file or a printable PDF.' },
+    { sel: '#addNewsBtn', title: 'Add news (editors)', body: 'Paste a link, upload a PDF or a screenshot, or paste text. The Brief reads it and drafts the headline, brief and insight. Check the draft, then add it.' },
+    { sel: '#themeBtn', title: 'Light or dark', body: 'Switch between light and dark mode.' },
+    { sel: '#guideBtn', title: 'Need a reminder?', body: 'Replay this tour or read the full guide here at any time.' },
+  ]
+}
+let tourState = null
+async function startTour() {
+  endTour(true)
+  if (S.product === 'daily' || !S.me.report_types.includes('daily')) { if (S.tab !== 'summary') { S.tab = 'summary'; setHash(false); await render() } }
+  else { S.product = 'daily'; S.editionId = defaultEdition('daily'); S.tab = 'summary'; setHash(false); await render() }
+  await new Promise((r) => setTimeout(r, 350)) // notes bar is added after render
+  const steps = tourSteps().filter((s) => !s.sel || (s.tab && s.tab !== S.tab) || visibleEl(s.sel))
+  const layer = document.createElement('div'); layer.className = 'tour no-print'
+  layer.innerHTML = `<div class="tour-ring" aria-hidden="true"></div><div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tourT" tabindex="-1"></div>`
+  document.body.appendChild(layer)
+  tourState = { steps, i: 0, layer, prevFocus: document.activeElement }
+  const onKey = (e) => { if (!tourState) return; if (e.key === 'Escape') endTour(); else if (e.key === 'ArrowRight') tourGo(1); else if (e.key === 'ArrowLeft') tourGo(-1) }
+  const onMove = () => tourState && placeTour(false)
+  tourState.off = () => { document.removeEventListener('keydown', onKey); removeEventListener('resize', onMove); removeEventListener('scroll', onMove, true) }
+  document.addEventListener('keydown', onKey); addEventListener('resize', onMove); addEventListener('scroll', onMove, true)
+  layer.addEventListener('click', (e) => { if (e.target === layer) tourGo(1) })
+  track('tour', 'start')
+  showTourStep()
+}
+function visibleEl(sel) { const el = $(sel); if (!el || !el.getClientRects().length) return null; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' ? el : null }
+function showTourStep() {
+  const { steps, i, layer } = tourState
+  const st = steps[i], last = i === steps.length - 1
+  const card = $('.tour-card', layer)
+  card.innerHTML = `<div class="tour-step">${i + 1} of ${steps.length}</div><h3 id="tourT">${esc(st.title)}</h3><p>${st.body}</p>
+    <div class="tour-dots" aria-hidden="true">${steps.map((_, k) => `<span class="${k === i ? 'on' : ''}"></span>`).join('')}</div>
+    <div class="row"><button class="btn btn-sm btn-ghost" data-t="end">${last ? 'Close' : 'Skip tour'}</button><span class="spacer"></span>
+    ${i ? '<button class="btn btn-sm" data-t="back">Back</button>' : ''}<button class="btn btn-sm btn-primary" data-t="next">${last ? 'Finish' : i ? 'Next' : 'Start'}</button></div>`
+  $$('[data-t]', card).forEach((b) => b.addEventListener('click', () => (b.dataset.t === 'end' ? endTour() : tourGo(b.dataset.t === 'next' ? 1 : -1))))
+  const el = st.sel && visibleEl(st.sel)
+  if (el) { const r = el.getBoundingClientRect(); if (r.top < 70 || r.bottom > innerHeight - 40) el.scrollIntoView({ block: r.height > innerHeight * 0.6 ? 'start' : 'center' }) }
+  placeTour(true)
+  card.focus({ preventScroll: true })
+}
+function placeTour() {
+  const { steps, i, layer } = tourState
+  const st = steps[i], ring = $('.tour-ring', layer), card = $('.tour-card', layer)
+  const el = st.sel && visibleEl(st.sel)
+  layer.classList.toggle('tour-center', !el)
+  if (!el) { ring.style.cssText = 'display:none'; card.style.cssText = ''; return }
+  const r = el.getBoundingClientRect(), pad = 6
+  const top = Math.max(4, r.top - pad), h = Math.min(r.bottom + pad, innerHeight - 4) - top
+  ring.style.cssText = `display:block;left:${r.left - pad}px;top:${top}px;width:${r.width + pad * 2}px;height:${Math.max(h, 20)}px`
+  const cw = Math.min(360, innerWidth - 24), ch = card.offsetHeight || 220
+  let y = r.bottom + 14
+  if (y + ch > innerHeight - 8) y = r.top - ch - 14
+  if (y < 8) y = Math.max(8, innerHeight - ch - 12)
+  const x = Math.min(Math.max(12, r.left), innerWidth - cw - 12)
+  card.style.cssText = `left:${x}px;top:${y}px;width:${cw}px`
+}
+function tourGo(d) {
+  if (!tourState) return
+  const n = tourState.i + d
+  if (n >= tourState.steps.length) return endTour()
+  if (n < 0) return
+  tourState.i = n; showTourStep()
+}
+function endTour(silent) {
+  if (!tourState) return
+  const t = tourState; tourState = null
+  t.off(); t.layer.remove()
+  try { localStorage.setItem(TOUR_KEY(), new Date().toISOString()) } catch {}
+  if (!silent) { track('tour', `end_${t.i + 1}_of_${t.steps.length}`); t.prevFocus?.focus?.(); toast('You can replay the tour any time from Guide.') }
+}
+function openGuide() {
+  track('guide', 'open')
+  const ed = can('daily_edit'), adm = can('manage_access'), audit = can('view_audit')
+  const sec = (id, t, body) => `<section class="guide-sec" id="g-${id}"><h3>${t}</h3>${body}</section>`
+  const parts = [
+    ['start', 'Getting started', `<ul><li>The latest edition opens first. Switch between <b>Daily Brief</b> and <b>Weekly Brief</b> at the top.</li><li>Daily: use ‹ › or the date to move between days. Weekly: pick the week from the list.</li><li>The Brief works on phone, tablet and desktop. Use the half-circle button for light or dark mode.</li></ul>`],
+    ['read', 'Reading the Daily Brief', `<ul><li><b>Executive Summary</b>: start here. Key figures, the day\u2019s executive highlights, what changed since the previous edition, then stories by group.</li><li><b>Full Report</b>: every story in full, with the Insight open. Switch between <b>Cards</b>, <b>Table</b> and <b>Wording</b> (original text).</li><li>Each story shows the company, the <b>Brief</b> (what was reported) and the <b>Insight</b> (why it matters). Click the headline or <i>Original article</i> to read the source.</li><li>Links marked <span class="chip chip-grey">Isentia · licensed</span> come from a licensed media service: they may need a subscription and can expire.</li></ul>`],
+    ['wn', 'Wider news', `<ul><li>Business news beyond GSC\u2019s monitoring, sorted by industry: ports and logistics, energy, engineering and construction, aviation, property and more.</li><li>Tap an industry to show only that one; tap <b>All</b> to show everything. Within each industry, news linked to MMC comes first (blue dot).</li><li>Tap a headline to open <b>What happened</b> and <b>Impact</b>. Check the original source before relying on any item.</li></ul>`],
+    ['filter', 'Filtering', `<ul><li>Use <b>All Groups / MMC Group / Albukhary Group</b> and the company list to focus the page. Counts, sections and stories all follow the filter.</li><li>Choosing a parent company includes its subsidiaries.</li></ul>`],
+    ['more', 'Ask, Trends, Indicators and Archive', `<ul><li><b>Ask</b>: type a question such as \u201cWhat is the latest on MMC Ports?\u201d. Answers come only from published editions you can read, each with its date and source; if the evidence is thin, it says so.</li><li><b>Trends</b>: coverage over time by company and topic.</li><li><b>Macro Indicators</b>: current value, prior value, change and 4-week average for key market indicators, with source.</li><li><b>Search Archive</b>: search every edition you can read.</li></ul>`],
+    ['notes', 'Notes, feedback and highlights', `<ul><li><b>📝 Add note</b>: click it, then click a story or section to pin a private note.</li><li><b>💬 Feedback</b>: the same, but sent to the Brief team (for example, a missing story or a wrong tag).</li><li><b>🖍 Highlight</b>: select any text in the Brief and pick a colour.</li><li><b>My notes</b> lists everything you have left. <b>Only you and the Brief\u2019s administrators can see your notes</b>; other readers cannot.</li></ul>`],
+    ['share', 'Sharing and exporting', `<ul><li><b>Share</b>: send a protected link by WhatsApp, Telegram or email. It contains no report content; the recipient signs in with their own access code.</li><li><b>Export</b>: Word (summary or full report), or <b>Print / save as PDF</b>.</li><li>The Brief is confidential: please don\u2019t forward exports outside authorised MMC Group and Albukhary Group recipients.</li></ul>`],
+  ]
+  if (ed) parts.push(['add', 'For editors: adding news', `<ol><li>Click <b>+ Add news</b> on the edition bar.</li><li>Paste a link, upload a PDF or screenshot, or paste the article text, then click <b>Read</b>.</li><li>Check the draft headline, company tags, brief and insight. Anything the Brief could not confirm from the article (a date, a figure) is flagged: fix or remove it.</li><li>Tick <i>I have checked this against the article</i> and add it. It goes into the edition for the article\u2019s own date, as a draft until published.</li><li>To remove a story: <b>Admin \u203a Editions</b>, open the edition, then <b>Remove</b>.</li></ol>`])
+  if (adm || audit) parts.push(['admin', 'For administrators', `<ul>${adm ? '<li><b>Admin \u203a Access codes</b>: create personal codes, set roles, and switch codes off.</li>' : ''}${audit ? '<li><b>Admin \u203a Notes &amp; feedback</b>: see every note and feedback with who left it; mark feedback done. On the report, tick <b>Everyone\u2019s</b> in the notes bar to see all notes in place.</li><li><b>Admin \u203a Audit log</b>: every publish, edit and access change.</li>' : ''}<li><b>Admin \u203a Indicators</b>: update the macro indicator values each week.</li></ul>`])
+  const m = modal(`<div class="row"><h2 style="font-size:1.25rem;margin:0">How to use the MMC Group Brief</h2><span class="spacer"></span><button class="btn btn-sm btn-primary" data-g="tour">▶ Take the tour</button><button class="btn btn-sm" data-close>Close</button></div>
+    <nav class="guide-toc" aria-label="Guide sections">${parts.map(([id, t]) => `<a href="#g-${id}" data-gto="${id}">${t}</a>`).join('')}</nav>
+    <div class="guide">${parts.map(([id, t, b]) => sec(id, t, b)).join('')}<p class="tiny muted">Questions or access problems: contact the Brief administrator at Arsela or MMC.</p></div>`)
+  m.querySelector('.modal').classList.add('modal-guide')
+  $('[data-close]', m).addEventListener('click', () => m.remove())
+  $('[data-g]', m).addEventListener('click', () => { m.remove(); startTour() })
+  $$('[data-gto]', m).forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); $('#g-' + a.dataset.gto, m).scrollIntoView({ behavior: 'smooth', block: 'start' }) }))
+  const onEsc = (e) => { if (e.key === 'Escape') { m.remove(); document.removeEventListener('keydown', onEsc) } }
+  document.addEventListener('keydown', onEsc)
 }

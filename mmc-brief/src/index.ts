@@ -238,6 +238,8 @@ const TRACK: Record<string, RegExp> = {
   view_mode: /^(cards|table|wording)$/,
   export: /^(docx_summary|docx_full|print)$/,
   share: /^(whatsapp|telegram|copy|email)$/,
+  tour: /^(start|end_\d{1,2}_of_\d{1,2})$/,
+  guide: /^open$/,
 }
 api.post('/track', async (c) => {
   const s = c.get('session')
