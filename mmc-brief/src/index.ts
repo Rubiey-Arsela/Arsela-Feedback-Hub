@@ -175,7 +175,7 @@ api.get('/trends', async (c) => {
     trends: trends.filter((t) => !(t.entities || []).length || (t.entities || []).some((e: string) => s.workspaces.includes(tax.byId[e]?.group as Workspace))),
     editions: rows.map((r) => {
       const w = publishedBody(r, s, tax) as WeeklyData
-      return { id: r.id, edition_date: r.edition_date, items: w.items.length, mmc: w.items.filter((i) => /^MMC Group/.test(i.section)).length, albukhary: w.items.filter((i) => /^ALBUKHARY/.test(i.section)).length }
+      return { id: r.id, edition_date: r.edition_date, items: w.items.length, mmc: w.items.filter((i) => /^MMC Group/.test(i.section)).length, albukhary: w.items.filter((i) => /^Albukhary/i.test(i.section)).length }
     }),
   })
 })
@@ -501,7 +501,7 @@ admin.post('/daily/digest', async (c) => {
     const row = await c.env.DB.prepare('SELECT * FROM editions WHERE id = ?').bind(id).first<EditionRow>()
     if (!row || row.status === 'placeholder' || !d.digest.items.length) continue
     const data = { ...safeJson<DailyData>(row.data, emptyDaily()), digest: d.digest }
-    await writeWorking(c, row, data, 'digest', `Added S1 Daily News digest (${d.digest.items.length} items, AI-compiled)`)
+    await writeWorking(c, row, data, 'digest', `Added wider business news digest (${d.digest.items.length} items, AI-compiled)`)
     saved.push(id)
   }
   return c.json({ ok: true, saved, plan })

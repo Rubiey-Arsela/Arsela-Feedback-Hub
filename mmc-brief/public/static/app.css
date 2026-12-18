@@ -20,7 +20,7 @@
   --bg: #f3f5f8; --surface: #ffffff; --surface-2: #f8fafc; --masthead: #ffffff;
   --danger: #b42318; --danger-bg: #fef3f2; --warn: #93370d; --warn-bg: #fffaeb; --ok: #067647; --ok-bg: #ecfdf3;
   --mmc-red: #d7262e;
-  /* chart series — validated pair (MMC / ALBUKHARY), plus Weekly aqua */
+  /* chart series — validated pair (MMC / Albukhary), plus Weekly aqua */
   --s-mmc: #2f80ed; --s-ab: #f47230; --s-weekly: #00b894; --s-grid: #e5e7eb;
   --radius: 10px;
   --shadow: 0 1px 2px rgba(15,27,45,.06), 0 4px 18px rgba(15,27,45,.05);

@@ -2,7 +2,7 @@
 // (checked 18 Dec 2026: Ports & Logistics, Utilities, Engineering & Industrial
 // Land Development, and Other Business — Senai Airport Terminal Services).
 // MMC Group first (primary coverage), then
-// ALBUKHARY Group (secondary), then external entities referenced by reports.
+// Albukhary Group (secondary), then external entities referenced by reports.
 // `confirmed: false` = group membership/mapping still to be confirmed with GSC.
 // Editors can change all of this from Admin → Taxonomy without a redeploy.
 
@@ -14,7 +14,7 @@ export const SECTORS = [
   { id: 'aviation', name: 'Airports & Aviation', group: 'mmc' },
   { id: 'industrial', name: 'Industrial Land Development', group: 'mmc' },
   { id: 'mmc_group', name: 'MMC Corporate', group: 'mmc' },
-  // ALBUKHARY Group sectors
+  // Albukhary Group sectors
   { id: 'automotive', name: 'Automotive & Services', group: 'albukhary' },
   { id: 'agribusiness', name: 'Agribusiness & Food Security', group: 'albukhary' },
   { id: 'financial', name: 'Financial Services', group: 'albukhary' },
@@ -61,7 +61,7 @@ export const COMPANIES = [
   { id: 'senai_airport', name: 'Senai International Airport', group: 'mmc', sector: 'aviation', aliases: ['Senai Airport', 'Lapangan Terbang Antarabangsa Senai', 'Senai Airport Terminal Services', 'SATSSB'] },
   { id: 'kertih_airport', name: 'Kertih Airport', group: 'mmc', sector: 'aviation', parent: 'senai_airport', aliases: ['Lapangan Terbang Kertih'] },
 
-  // ---- ALBUKHARY Group
+  // ---- Albukhary Group
   { id: 'drb_hicom', name: 'DRB-HICOM', group: 'albukhary', sector: 'automotive', aliases: ['DRB-HICOM Berhad', 'DRB HICOM', 'DRBHCOM'] },
   { id: 'proton', name: 'Proton', group: 'albukhary', sector: 'automotive', parent: 'drb_hicom', aliases: ['Proton Holdings', 'Proton Edar'] },
   { id: 'pos_malaysia', name: 'Pos Malaysia', group: 'albukhary', sector: 'logistics_services', parent: 'drb_hicom', aliases: ['Pos Malaysia Berhad'] },

@@ -16,8 +16,15 @@
   body { min-height: 100vh; display: flex; flex-direction: column; background: linear-gradient(180deg, var(--bg), var(--surface-2)); }
   .login-main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 2rem 1rem; }
   .login-card { width: 100%; max-width: 430px; background: var(--surface); border-radius: 14px; box-shadow: 0 10px 40px rgba(11,42,74,.12); border-top: 6px solid #0b2a4a; padding: 2rem 2rem 1.6rem; }
-  .login-card .logo { height: 52px; display: block; margin-bottom: 1.1rem; }
+  .logo-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.2rem; }
+  .login-card .logo { height: 52px; display: block; }
   :root[data-theme="dark"] .login-card .logo { background: #fff; border-radius: 8px; padding: 4px 8px; }
+  .pb { display: flex; flex-direction: column; align-items: flex-end; gap: .2rem; padding-left: 1rem; border-left: 1px solid var(--line, #d9e1ea); }
+  .pb span { font-size: .62rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .pb img { height: 26px; width: auto; display: block; }
+  .pb .on-dark { display: none; }
+  :root[data-theme="dark"] .pb .on-light { display: none; }
+  :root[data-theme="dark"] .pb .on-dark { display: block; }
   .login-card h1 { font-size: 1.5rem; }
   .login-card p.lead { color: var(--muted); margin: .35rem 0 1.4rem; }
   .login-card form { display: grid; gap: .9rem; }
@@ -27,16 +34,18 @@
   .note { font-size: .8rem; color: var(--muted); margin-top: 1.1rem; line-height: 1.45; }
   .err { display: none; }
   .err.show { display: flex; }
-  .login-foot { display: flex; justify-content: center; padding: 1.2rem; }
 .opt { font-weight: 400; color: var(--muted); }
 </style>
 </head>
 <body>
 <main class="login-main">
   <div class="login-card">
-    <img class="logo" src="/static/mmc-logo.png" alt="MMC Corporation Berhad">
+    <div class="logo-row">
+      <img class="logo" src="/static/mmc-logo.png" alt="MMC Corporation Berhad">
+      <div class="pb"><span>Powered by</span><img class="on-light" src="/static/brand/arsela-logo-navy.png" alt="Arsela"><img class="on-dark" src="/static/brand/arsela-logo-white.png" alt=""></div>
+    </div>
     <h1>MMC Group Brief</h1>
-    <p class="lead">Daily media monitoring and weekly strategic intelligence for MMC Group and the ALBUKHARY Group.</p>
+    <p class="lead">Daily media monitoring and weekly strategic intelligence for MMC Group and the Albukhary Group.</p>
     <div class="banner banner-err err" id="err" role="alert"></div>
     <form id="f" autocomplete="on" novalidate>
       <label class="field">Work email
@@ -50,12 +59,9 @@
       </label>
       <button class="btn btn-primary" id="go" type="submit">Open the Brief</button>
     </form>
-    <p class="note">For Arsela and MMC Group email addresses only. Access codes are issued by your administrator. Your email is recorded with your visits for accountability. Content is confidential to authorised MMC Group and ALBUKHARY Group recipients.</p>
+    <p class="note">For Arsela and MMC Group email addresses only. Access codes are issued by your administrator. Your email is recorded with your visits for accountability. Content is confidential to authorised MMC Group and Albukhary Group recipients.</p>
   </div>
 </main>
-<div class="login-foot">
-  <span class="powered-by"><span class="powered-by-label">Powered by</span><img src="/static/brand/arsela-logo-white.png" alt="Arsela"></span>
-</div>
 <script>
   const q = new URLSearchParams(location.search)
   const err = document.getElementById('err')

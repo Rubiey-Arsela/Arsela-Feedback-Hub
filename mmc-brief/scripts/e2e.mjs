@@ -45,7 +45,7 @@ const admin = client()
 const li = await admin('/api/login', { name: 'E2E admin', email: EMAIL, code: adminCode }); ok(li.json.ok, 'admin signs in')
 const mk = async (label, roles, workspaces, report_types) => (await admin('/api/admin/codes', { label, roles, workspaces, report_types, expires_days: 1 })).json
 const cA = await mk('E2E MMC daily reader', ['reader'], ['mmc'], ['daily'])
-const cB = await mk('E2E ALBUKHARY reader', ['reader'], ['albukhary'], ['daily', 'weekly'])
+const cB = await mk('E2E Albukhary reader', ['reader'], ['albukhary'], ['daily', 'weekly'])
 ok(cA.ok && cB.ok, 'admin creates reader codes')
 const cP = (await admin('/api/admin/codes', { label: 'E2E personal', roles: ['gsc_editor'], workspaces: ['mmc'], report_types: ['daily'], bound_email: 'owner.test@mmc.com.my', expires_days: 1 })).json
 ok(cP.ok, 'admin creates a personal staff code')
@@ -63,15 +63,15 @@ ok((await ra('/api/admin/codes', { label: 'x', roles: ['platform_admin'], worksp
 ok((await ra('/api/edition/W-2026-37')).status === 404, 'MMC daily reader cannot open a weekly edition')
 const ed = (await ra('/api/edition/D-2026-12-16')).json
 const groups = new Set((ed.view?.data?.highlights || []).map((h) => h.group))
-ok(ed.ok && !groups.has('drb_hicom') && !groups.has('tradewinds'), 'ALBUKHARY highlights stripped server-side for MMC reader')
+ok(ed.ok && !groups.has('drb_hicom') && !groups.has('tradewinds'), 'Albukhary highlights stripped server-side for MMC reader')
 const ask = (await ra('/api/ask', { question: 'What is the latest coverage of Proton?' })).json
-ok(!(ask.result?.evidence || []).some((e) => (e.companies || []).includes('proton')), 'Ask returns no ALBUKHARY evidence to MMC reader')
+ok(!(ask.result?.evidence || []).some((e) => (e.companies || []).includes('proton')), 'Ask returns no Albukhary evidence to MMC reader')
 const srch = (await ra('/api/search?q=Bank%20Muamalat')).json
-ok(!(srch.hits || []).some((h) => /muamalat/i.test(h.title)), 'Search returns no ALBUKHARY records to MMC reader')
+ok(!(srch.hits || []).some((h) => /muamalat/i.test(h.title)), 'Search returns no Albukhary records to MMC reader')
 
 const rb = client(); await rb('/api/login', { name: 'E2E reader B', email: EMAIL, code: cB.code })
 const edb = (await rb('/api/edition/D-2026-12-16')).json
-ok(!(edb.view?.data?.highlights || []).some((h) => h.group === 'mmc'), 'MMC highlights stripped for ALBUKHARY reader')
+ok(!(edb.view?.data?.highlights || []).some((h) => h.group === 'mmc'), 'MMC highlights stripped for Albukhary reader')
 
 await admin(`/api/admin/codes/${cA.id}/revoke`, {})
 ok((await ra('/api/me')).status === 401, 'revoking a code ends its sessions immediately')

@@ -1,5 +1,5 @@
 // Parser for the "S1 Daily News" digest: an AI-compiled (ChatGPT) daily news
-// digest relevant to MMC Group and ALBUKHARY Group businesses. It is a separate
+// digest relevant to MMC Group and Albukhary Group businesses. It is a separate
 // source from GSC's media monitoring and is always labelled as AI-compiled.
 // Items keep the digest's own wording; nothing is rewritten or added.
 import type { DigestItem, DailyDigest } from './types'
@@ -76,7 +76,7 @@ export function parseS1Digest(raw: string, tax: Taxonomy): DigestParse {
     const dm = DAY_RE.exec(t)
     if (dm) {
       closeDay()
-      day = { date: iso(dm[2], dm[3], dm[4]), digest: { source_name: 'S1 Daily News', ai_compiled: true, intro: '', items: [], watch: [] } }
+      day = { date: iso(dm[2], dm[3], dm[4]), digest: { source_name: 'Wider business news', ai_compiled: true, intro: '', items: [], watch: [] } }
       inWatch = false; introDone = false; titleOpen = false
       continue
     }
@@ -130,7 +130,7 @@ export function parseS1Digest(raw: string, tax: Taxonomy): DigestParse {
     d.digest.intro = d.digest.intro.replace(/\s+/g, ' ').trim()
     if (!d.digest.items.length) flags.push({ level: 'warn', where: d.date, message: 'No items found for this day.' })
   }
-  if (!days.length) flags.push({ level: 'error', where: 'File', message: 'No dated S1 editions found (expected headings such as "Friday 18 December 2026").' })
+  if (!days.length) flags.push({ level: 'error', where: 'File', message: 'No dated editions found (expected headings such as "Friday 18 December 2026").' })
   return { days, flags, stats: { days: days.length, items: days.reduce((n, d) => n + d.digest.items.length, 0) } }
 }
 

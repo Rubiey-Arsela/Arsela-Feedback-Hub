@@ -1,6 +1,6 @@
 # MMC Group Brief
 
-The Daily Brief (GSC media monitoring) and the Weekly Brief (strategic intelligence) for MMC Group and the ALBUKHARY Group, in one access-controlled web app. The MMC logo is the brand mark, and the app is powered by Arsela.
+The Daily Brief (GSC media monitoring) and the Weekly Brief (strategic intelligence) for MMC Group and the Albukhary Group, in one access-controlled web app. The MMC logo is the brand mark, and the app is powered by Arsela.
 
 This app stands alone. It has its own Cloudflare Pages project, D1 database and R2 bucket. It reads nothing from the Maida Vale Weekly Brief and writes nothing to it. The two public Maida Vale editions (W36, W37) are copied in as *representative* weekly content and are labelled that way in the app.
 
@@ -19,7 +19,7 @@ This app stands alone. It has its own Cloudflare Pages project, D1 database and 
 
 * **Sign-in = work email + access code.** The email must be on an allowed domain. These start as `arselaresources.com.au` and `mmc.com.my`, and a platform admin can change them in Admin → Access codes. Any other domain is refused, even with a valid code.
 * Email addresses are **self-declared, not verified.** The domain rule limits who can use a code; it does not prove identity. For staff this is handled by **personal codes**: a code bound to one email works only with that address. Staff codes are always generated (12 characters). A *chosen* short code, such as a shared reader PIN, is limited to reader access.
-* Every API checks entitlements on the server: report content, search, Ask, exports, attachments and share links are filtered by the code's companies (MMC / ALBUKHARY), report types and roles. Codes and session tokens are stored only as SHA-256 hashes. Revoking or rotating a code ends its sessions immediately. Sign-in is rate-limited, and every sign-in, failure, export and change is audited.
+* Every API checks entitlements on the server: report content, search, Ask, exports, attachments and share links are filtered by the code's companies (MMC / Albukhary), report types and roles. Codes and session tokens are stored only as SHA-256 hashes. Revoking or rotating a code ends its sessions immediately. Sign-in is rate-limited, and every sign-in, failure, export and change is audited.
 * Roles: reader, GSC editor, GSC approver/publisher, Maida Vale editor/publisher, workspace admin, platform admin.
 
 ## Project layout
@@ -122,7 +122,7 @@ Rollback: Pages keeps previous deployments, so you can promote an older one from
 ## To confirm before production
 
 * **Isentia links**: GSC's highlights link to licensed Isentia articles. Readers may need a subscription, and the links can expire. Redistribution rights need GSC's confirmation. The app labels these links "Isentia · licensed".
-* **Group membership**: MMC companies follow mmc.com.my as checked on 18 Dec 2026; for example, Kontena Nasional is under MMC Ports & Logistics there. MMC Land still needs confirmation, and so does the ALBUKHARY list (Boustead Plantations under Tradewinds, and others). Companies marked "to confirm" can be edited in Admin → Companies.
+* **Group membership**: MMC companies follow mmc.com.my as checked on 18 Dec 2026; for example, Kontena Nasional is under MMC Ports & Logistics there. MMC Land still needs confirmation, and so does the Albukhary list (Boustead Plantations under Tradewinds, and others). Companies marked "to confirm" can be edited in Admin → Companies.
 * **Identity**: email + code is a demo-grade control. For production, use Microsoft Entra / Google sign-in for MMC, or "Sign in with Arsela" once mmc.com.my is an approved domain there.
 * Weekly content is Maida Vale's. Confirm how it may be shown to MMC readers, and who publishes it.
 * The sample analytics events are flagged as samples and can be purged from Admin → Reader analytics.

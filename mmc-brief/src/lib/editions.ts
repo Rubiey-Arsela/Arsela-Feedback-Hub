@@ -57,7 +57,7 @@ export const HIGHLIGHT_WS: Record<string, Workspace> = { mmc: 'mmc', drb_hicom: 
 
 export function weeklySectionWorkspace(section: string): Workspace | 'shared' {
   if (/^MMC Group/i.test(section)) return 'mmc'
-  if (/^ALBUKHARY Group/i.test(section)) return 'albukhary'
+  if (/^Albukhary Group/i.test(section)) return 'albukhary'
   return 'shared'
 }
 

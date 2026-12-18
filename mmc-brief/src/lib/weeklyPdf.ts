@@ -37,8 +37,8 @@ export function detectWeeklyDates(text: string): { date: string | null; period_s
 
 const SECTION_LIST = [
   'MMC Group — Ports & Logistics', 'MMC Group — Energy & Utilities', 'MMC Group — Engineering & Infrastructure',
-  'MMC Group — Airports & Aviation', 'MMC Group — Industrial & Property Development', 'ALBUKHARY Group — Automotive & Services',
-  'ALBUKHARY Group — Agribusiness & Food Security', 'ALBUKHARY Group — Financial Services', 'ALBUKHARY Group — Property',
+  'MMC Group — Airports & Aviation', 'MMC Group — Industrial & Property Development', 'Albukhary Group — Automotive & Services',
+  'Albukhary Group — Agribusiness & Food Security', 'Albukhary Group — Financial Services', 'Albukhary Group — Property',
   'Malaysia — Macroeconomy & Policy', 'Asia Pacific', 'Global',
 ]
 
@@ -104,7 +104,7 @@ export async function extractWeekly(env: Bindings, text: string): Promise<{ data
 export async function draftBriefInsight(env: Bindings, headline: string, sourceText: string): Promise<{ brief: string; insight: string }> {
   if (!env.OPENAI_API_KEY) throw new Error('AI drafting is not configured (OPENAI_API_KEY secret missing).')
   const r = await llmJson(env,
-    'You draft a corporate media-monitoring entry for MMC Group senior management. Use only the supplied text. Brief = 1-2 factual sentences. Insight = 1-2 sentences on business relevance to MMC Group / ALBUKHARY Group, phrased as relevance, not as verified fact. If the text is insufficient, return empty strings.',
+    'You draft a corporate media-monitoring entry for MMC Group senior management. Use only the supplied text. Brief = 1-2 factual sentences. Insight = 1-2 sentences on business relevance to MMC Group / Albukhary Group, phrased as relevance, not as verified fact. If the text is insufficient, return empty strings.',
     `Headline: ${headline}\n\nSupplied text:\n${sourceText.slice(0, 6000)}\n\nReturn {"brief": string, "insight": string}.`)
   return { brief: r.brief || '', insight: r.insight || '' }
 }

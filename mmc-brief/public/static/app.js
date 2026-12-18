@@ -268,13 +268,13 @@ function demoBanner(m) {
   return ''
 }
 function filterBar(opts = {}) {
-  const groups = [['all', 'All Groups']].concat(S.me.workspaces.includes('mmc') ? [['mmc', 'MMC Group']] : []).concat(S.me.workspaces.includes('albukhary') ? [['albukhary', 'ALBUKHARY Group']] : [])
+  const groups = [['all', 'All Groups']].concat(S.me.workspaces.includes('mmc') ? [['mmc', 'MMC Group']] : []).concat(S.me.workspaces.includes('albukhary') ? [['albukhary', 'Albukhary Group']] : [])
   const comps = Object.values(S.companies).filter((c) => S.group === 'all' || c.group === S.group)
   const opt = (g, label) => { const cs = comps.filter((c) => c.group === g); return cs.length ? `<optgroup label="${label}">${cs.map((c) => `<option value="${esc(c.id)}" ${S.company === c.id ? 'selected' : ''}>${esc(c.name)}${c.confirmed ? '' : ' (to confirm)'}</option>`).join('')}</optgroup>` : '' }
   return `<div class="filterbar no-print">
     ${groups.length > 2 ? `<div class="seg" role="group" aria-label="Group filter">${groups.map(([g, l]) => `<button type="button" data-g="${g}" aria-pressed="${S.group === g}">${g !== 'all' ? `<span class="dot dot-${g === 'mmc' ? 'mmc' : 'ab'}"></span>` : ''}${l}</button>`).join('')}</div>` : ''}
     <label class="sr-only" for="coSel">Company</label>
-    <select class="input" id="coSel"><option value="">All companies</option>${opt('mmc', 'MMC Group')}${opt('albukhary', 'ALBUKHARY Group')}</select>
+    <select class="input" id="coSel"><option value="">All companies</option>${opt('mmc', 'MMC Group')}${opt('albukhary', 'Albukhary Group')}</select>
     ${opts.modes ? `<span class="spacer"></span><div class="seg" role="group" aria-label="View mode">${[['cards', 'Cards'], ['table', 'Table'], ['wording', 'Wording']].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${S.mode === k}">${l}</button>`).join('')}</div>` : ''}
   </div>`
 }
@@ -354,7 +354,7 @@ function dailyKpis(v) {
   return `<div class="kpis">
     <div class="kpi"><div class="v">${hs.length}</div><div class="l">Key highlights</div><div class="s">in current filter</div></div>
     <div class="kpi"><div class="v"><span class="dot dot-mmc"></span> ${mmc}</div><div class="l">MMC Group</div></div>
-    <div class="kpi"><div class="v"><span class="dot dot-ab"></span> ${hs.length - mmc}</div><div class="l">ALBUKHARY Group</div></div>
+    <div class="kpi"><div class="v"><span class="dot dot-ab"></span> ${hs.length - mmc}</div><div class="l">Albukhary Group</div></div>
     <div class="kpi"><div class="v">${supplied ? st.source_records : '<span class="na">Not supplied</span>'}</div><div class="l">Media records</div><div class="s">${supplied ? `${st.unique_stories} unique stories` : 'no media tables in this report'}</div></div>
     <div class="kpi"><div class="v">${v.changes.previous ? st.new_stories : '—'}</div><div class="l">New stories</div><div class="s">${v.changes.previous ? `${st.continuing_stories} continuing` : 'no earlier edition'}</div></div>
   </div>`
@@ -366,7 +366,7 @@ function renderDailySummary(view, ed) {
   const groups = GROUP_ORDER.map((g) => [g, hs.filter((h) => h.group === g)]).filter(([, l]) => l.length)
   view.innerHTML = `${demoBanner(m)}
     <div class="hero"><div><div class="eyebrow">Daily Brief · MMC Group Media Monitoring</div><h1>${esc(fmtDate(m.edition_date, { dow: true }))}</h1>
-      <p>Key media coverage for MMC Group and the ALBUKHARY Group, prepared by GSC.</p></div></div>
+      <p>Key media coverage for MMC Group and the Albukhary Group, prepared by GSC.</p></div></div>
     ${filterBar()}
     <div style="margin-top:1rem">${dailyKpis(v)}</div>
     <div class="grid g-side" style="margin-top:1rem">
@@ -424,7 +424,7 @@ function renderDailyReport(view, ed) {
     ${showMMC ? sectionTitle(++n, 'MMC Group Company Media Coverage') + (supplied ? mediaTable(d.mmc_table, v.clusters.mmc, 'mmc_table') : notSupplied) : ''}
     ${showAB ? sectionTitle(++n, 'Key Highlights — DRB-HICOM Group') + hlBlock(by('drb_hicom')) : ''}
     ${showAB ? sectionTitle(++n, 'Key Highlights — Tradewinds Group') + hlBlock(by('tradewinds')) : ''}
-    ${showAB ? sectionTitle(++n, 'Other ALBUKHARY Group Media Coverage') + (supplied ? mediaTable(d.others_table, v.clusters.others, 'others_table') : notSupplied) : ''}
+    ${showAB ? sectionTitle(++n, 'Other Albukhary Group Media Coverage') + (supplied ? mediaTable(d.others_table, v.clusters.others, 'others_table') : notSupplied) : ''}
     ${sectionTitle(++n, 'Front-Page Business News Highlights')}
     ${!supplied ? notSupplied : d.front_page.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Headline</th><th>Media title</th><th>Attachment</th></tr></thead><tbody>${d.front_page.map((f) => `<tr id="fp-${esc(f.id)}"><td class="nowrap">${esc(fmtShort(f.date))}</td><td>${esc(f.headline)} ${f.lang && f.lang !== 'en' ? `<span class="lang">${LANG[f.lang] || esc(f.lang)}</span>` : ''}</td><td>${esc(f.media)}</td><td>${f.attachment ? `<a href="/api/attachments/${esc(f.attachment)}" target="_blank" rel="noopener">View</a>` : '<span class="muted">Not supplied</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No front-page records.</div>'}
     <div id="sec-s1">${digestSection(d, d.digest?.items?.length ? ++n : 0)}</div>
@@ -435,7 +435,7 @@ function renderDailyReport(view, ed) {
 
 
 // ------------------------------------------------------------- S1 digest
-const S1_NOTE = 'Compiled by S1 with ChatGPT (AI). Separate from GSC’s media monitoring and not reviewed by GSC. “S1 impact” lines are AI-generated assessments. Check the original source before relying on any item.'
+const S1_NOTE = 'AI-compiled. Separate from GSC’s media monitoring and not reviewed by GSC. Check the original source before relying on any item.'
 function digestRank(it) {
   const gs = it.company_ids.map(wsOfCompany)
   return gs.includes('mmc') ? 0 : gs.includes('albukhary') ? 1 : 2
@@ -451,43 +451,43 @@ function digestItems(d) {
 function digestCard(it) {
   const r = digestRank(it)
   return `<article class="story s1 ${r === 1 ? 'ab' : r === 2 ? 'neutral' : ''}" id="s1-${esc(it.id)}">
-    <div class="story-top"><span class="chip chip-ai" title="${esc(S1_NOTE)}">S1 · AI-compiled</span>${it.company_ids.length ? `<span class="tiny muted">Relevant to (per S1):</span> ${companyChips(it.company_ids)}` : ''}${it.pillars.map((p) => `<span class="chip chip-grey">${esc(p)}</span>`).join('')}</div>
+    <div class="story-top"><span class="chip chip-ai" title="${esc(S1_NOTE)}">AI-compiled</span>${it.company_ids.length ? `<span class="tiny muted">Relevant to:</span> ${companyChips(it.company_ids)}` : ''}${it.pillars.map((p) => `<span class="chip chip-grey">${esc(p)}</span>`).join('')}</div>
     <h3>${esc(it.headline)}</h3>
     ${it.what ? `<p><span class="lbl">What happened</span>${esc(it.what)}</p>` : ''}
-    ${it.impact ? `<div class="insight ai"><span class="lbl">S1 impact · AI-generated</span>${esc(it.impact)}</div>` : ''}
-    <div class="story-meta"><span>Source (as stated by S1): ${esc(it.source || 'not stated')}</span>${it.source_date ? `<span>${esc(fmtDate(it.source_date))}</span>` : ''}<span class="muted">No link supplied</span></div>
+    ${it.impact ? `<div class="insight ai"><span class="lbl">Impact · AI-generated</span>${esc(it.impact)}</div>` : ''}
+    <div class="story-meta"><span>Source: ${esc(it.source || 'not stated')}</span>${it.source_date ? `<span>${esc(fmtDate(it.source_date))}</span>` : ''}<span class="muted">No link supplied</span></div>
   </article>`
 }
 function digestSection(d, n, opts = {}) {
   if (!d.digest?.items?.length) return ''
   const items = digestItems(d)
   const shown = opts.limit ? items.slice(0, opts.limit) : items
-  const title = 'Wider Business News — S1 Daily News'
+  const title = 'Wider Business News'
   const head = n ? sectionTitle(n, title, '<span class="chip chip-ai">AI-compiled</span>') : `<div class="section-title"><h2>${title}</h2><span class="chip chip-ai">AI-compiled</span><span class="chip chip-grey">${plural(items.length, 'item')}</span><span class="line"></span></div>`
   const tableView = S.mode === 'table' && !opts.limit
-  const body = !shown.length ? '<div class="empty">No S1 items in this filter.</div>'
-    : tableView ? `<div class="table-wrap"><table class="data"><thead><tr><th>Headline</th><th>Relevant to</th><th>What happened</th><th>S1 impact (AI)</th><th>Source</th></tr></thead><tbody>${shown.map((it) => `<tr id="s1-${esc(it.id)}"><td><b>${esc(it.headline)}</b></td><td class="small">${esc(it.company_ids.map(companyName).join(', ') || '—')}</td><td class="small">${esc(it.what)}</td><td class="small">${esc(it.impact)}</td><td class="small">${esc(it.source)}${it.source_date ? ', ' + esc(fmtShort(it.source_date)) : ''}</td></tr>`).join('')}</tbody></table></div>`
+  const body = !shown.length ? '<div class="empty">No items in this filter.</div>'
+    : tableView ? `<div class="table-wrap"><table class="data"><thead><tr><th>Headline</th><th>Relevant to</th><th>What happened</th><th>Impact (AI)</th><th>Source</th></tr></thead><tbody>${shown.map((it) => `<tr id="s1-${esc(it.id)}"><td><b>${esc(it.headline)}</b></td><td class="small">${esc(it.company_ids.map(companyName).join(', ') || '—')}</td><td class="small">${esc(it.what)}</td><td class="small">${esc(it.impact)}</td><td class="small">${esc(it.source)}${it.source_date ? ', ' + esc(fmtShort(it.source_date)) : ''}</td></tr>`).join('')}</tbody></table></div>`
     : `<div class="stories">${shown.map(digestCard).join('')}</div>`
   const full = !opts.limit && S.group === 'all' && !S.company
   return `${head}
     <div class="banner banner-ai"><span>ⓘ</span><span>${esc(S1_NOTE)}</span></div>
     ${d.digest.intro && full ? `<p class="small muted">${esc(d.digest.intro)}</p>` : ''}
     ${body}
-    ${opts.limit && items.length > opts.limit ? `<p style="margin-top:.6rem"><button class="btn btn-sm" data-goreport="s1">See all ${items.length} S1 items in the Full Report →</button></p>` : ''}
-    ${full && d.digest.watch?.length ? `<section class="panel" style="margin-top:.8rem"><h3 style="margin-top:0">S1 signals and watch items <span class="chip chip-ai">AI-compiled</span></h3><ol class="takeaways">${d.digest.watch.map((w) => `<li>${esc(w)}</li>`).join('')}</ol></section>` : ''}`
+    ${opts.limit && items.length > opts.limit ? `<p style="margin-top:.6rem"><button class="btn btn-sm" data-goreport="s1">See all ${items.length} items in the Full Report →</button></p>` : ''}
+    ${full && d.digest.watch?.length ? `<section class="panel" style="margin-top:.8rem"><h3 style="margin-top:0">Signals and watch items <span class="chip chip-ai">AI-compiled</span></h3><ol class="takeaways">${d.digest.watch.map((w) => `<li>${esc(w)}</li>`).join('')}</ol></section>` : ''}`
 }
 
 // ================================================================ WEEKLY
 const gradeChip = (g) => (g ? `<span class="grade grade-${esc(g.toLowerCase())}">${esc(g)}</span>` : '')
 function wiVisible(i) {
-  const ws = /^MMC Group/.test(i.section) ? 'mmc' : /^ALBUKHARY/.test(i.section) ? 'albukhary' : 'shared'
+  const ws = /^MMC Group/.test(i.section) ? 'mmc' : /^Albukhary/i.test(i.section) ? 'albukhary' : 'shared'
   if (S.group !== 'all' && ws !== 'shared' && ws !== S.group) return false
   if (S.group !== 'all' && ws === 'shared' && !(i.entities || []).some((e) => wsOfCompany(e) === S.group)) return false
   if (S.company) { const set = companyAndChildren(S.company); if (!(i.entities || []).some((e) => set.has(e))) return false }
   return true
 }
 function weeklyItemCard(i) {
-  const ws = /^ALBUKHARY/.test(i.section) ? 'ab' : ''
+  const ws = /^Albukhary/i.test(i.section) ? 'ab' : ''
   return `<article class="story ${ws}" id="wi-${esc(i.id)}">
     <div class="story-top">${gradeChip(i.grade)}${(i.entities || []).filter((e) => S.companies[e]).slice(0, 5).map((e) => `<span class="chip ${wsOfCompany(e) === 'albukhary' ? 'chip-ab' : 'chip-mmc'}">${esc(companyName(e))}</span>`).join('')}</div>
     <h3>${esc(i.headline)}</h3>
@@ -517,7 +517,7 @@ function renderWeeklySummary(view, ed) {
       <div class="grid" style="align-content:start">
         <section class="panel"><h2>What changed since last week</h2>
           ${v.changes.previous ? `<p class="small muted" style="margin:0 0 .4rem">Compared with <a href="#/weekly/${esc(v.changes.previous.id)}/summary">week ${+v.changes.previous.id.split('-')[2]}</a>.</p>
-            ${v.changes.new_items.filter((x) => S.group === 'all' || !/^(MMC|ALBUKHARY)/.test(x.section) || (S.group === 'mmc') === /^MMC/.test(x.section)).slice(0, 8).map((x) => `<div class="change-row"><span class="badge badge-new">NEW</span><span><button class="linkish" style="all:unset;cursor:pointer" data-item="${esc(x.id)}">${esc(x.headline)}</button> <span class="muted small">· ${esc(x.section)}</span></span></div>`).join('')}
+            ${v.changes.new_items.filter((x) => S.group === 'all' || !/^(MMC|Albukhary)/.test(x.section) || (S.group === 'mmc') === /^MMC/.test(x.section)).slice(0, 8).map((x) => `<div class="change-row"><span class="badge badge-new">NEW</span><span><button class="linkish" style="all:unset;cursor:pointer" data-item="${esc(x.id)}">${esc(x.headline)}</button> <span class="muted small">· ${esc(x.section)}</span></span></div>`).join('')}
             ${v.changes.watch_new.length ? `<h3>New on the watchlist</h3>${v.changes.watch_new.slice(0, 4).map((w) => `<div class="change-row"><span class="badge badge-cont">WATCH</span><span class="small">${esc(w)}</span></div>`).join('')}` : ''}`
             : '<p class="muted small">No earlier weekly edition is available to compare with.</p>'}
           <h3>Macro Pulse moves</h3>${v.changes.pulse_moves.slice(0, 6).map((p) => `<div class="change-row"><span class="${/↑/.test(p.direction) ? 'dir-up' : /↓/.test(p.direction) ? 'dir-down' : 'dir-flat'}">${/↑/.test(p.direction) ? '▲' : /↓/.test(p.direction) ? '▼' : '■'}</span><span class="small"><b>${esc(p.indicator)}</b>: ${esc(p.weekly)} <span class="muted">(was ${esc(p.previous)}; ${esc(p.direction)})</span></span></div>`).join('')}
@@ -600,7 +600,7 @@ function renderWatchlist(view, ed) {
   const v = ed.view
   const list = v.watchlist_ranked.filter((w) => (S.group === 'all' || w.workspace === S.group || w.workspace === 'shared') && (!S.company || w.entities.some((e) => companyAndChildren(S.company).has(e))))
   view.innerHTML = `${demoBanner(ed.meta)}
-    <div class="hero"><div><div class="eyebrow">Next seven days</div><h1>Watchlist</h1><p>Ordered MMC Group first, then ALBUKHARY Group, then wider developments.</p></div></div>
+    <div class="hero"><div><div class="eyebrow">Next seven days</div><h1>Watchlist</h1><p>Ordered MMC Group first, then Albukhary Group, then wider developments.</p></div></div>
     ${filterBar()}
     <section class="panel" style="margin-top:1rem"><ol class="hl-list">${list.map((w, i) => `<li><span class="idx">${i + 1}</span><span>${esc(w.text)}<br>${w.entities.filter((e) => S.companies[e]).map((e) => `<span class="chip ${wsOfCompany(e) === 'albukhary' ? 'chip-ab' : 'chip-mmc'}">${esc(companyName(e))}</span>`).join(' ')}</span></li>`).join('') || '<li class="muted">Nothing on the watchlist for this filter.</li>'}</ol></section>`
   wireFilterBar(view)
@@ -622,7 +622,7 @@ function stackedBars(cols, opts) {
       svg += `<rect x="${cx}" y="${top}" width="${bw}" height="${H - top - bottom}" fill="none" stroke="var(--line-strong)" stroke-dasharray="3 3" rx="4" data-tip="${esc(c.label)}<br>No edition — not a zero-news day"/><text x="${cx + bw / 2}" y="${H - bottom - 6}" text-anchor="middle" style="font-size:9px">none</text>`
     } else {
       const hm = sy(c.values.mmc), ha = sy(c.values.ab)
-      const tip = `${esc(c.label)}${c.demo ? ' (demo)' : ''}<br><span style="color:#9cc3f5">■</span> MMC Group: <b>${c.values.mmc}</b><br><span style="color:#f7b48a">■</span> ALBUKHARY Group: <b>${c.values.ab}</b>`
+      const tip = `${esc(c.label)}${c.demo ? ' (demo)' : ''}<br><span style="color:#9cc3f5">■</span> MMC Group: <b>${c.values.mmc}</b><br><span style="color:#f7b48a">■</span> Albukhary Group: <b>${c.values.ab}</b>`
       if (hm) svg += `<rect x="${cx}" y="${H - bottom - hm}" width="${bw}" height="${hm}" fill="var(--s-mmc)" rx="${ha ? 0 : 4}" data-tip="${esc(tip)}"/>`
       if (ha) svg += `<rect x="${cx}" y="${H - bottom - hm - ha}" width="${bw}" height="${Math.max(0, ha - 2)}" fill="var(--s-ab)" rx="4" data-tip="${esc(tip)}"/>`
       svg += `<text class="lab" x="${cx + bw / 2}" y="${H - bottom - hm - ha - 6}" text-anchor="middle">${c.values.mmc + c.values.ab}</text>`
@@ -654,9 +654,9 @@ async function renderTrends(view) {
     view.innerHTML = `<div class="hero"><div><div class="eyebrow">Daily Brief</div><h1>Coverage trends</h1><p>Unique stories per edition by group. Story counts measure media attention, not business performance. Missing editions are marked, never shown as zero.</p></div></div>
       ${filterBar()}
       <div class="grid g-side" style="margin-top:1rem">
-        <section class="panel"><h2>Stories per edition</h2><div class="legend"><span><span class="dot dot-mmc"></span>MMC Group</span><span><span class="dot dot-ab"></span>ALBUKHARY Group</span></div>
+        <section class="panel"><h2>Stories per edition</h2><div class="legend"><span><span class="dot dot-mmc"></span>MMC Group</span><span><span class="dot dot-ab"></span>Albukhary Group</span></div>
           <div style="overflow-x:auto">${stackedBars(cols, { label: 'Unique stories per daily edition by group' })}</div>
-          <details class="related"><summary>Show as table</summary><div class="table-wrap" style="margin-top:.5rem"><table class="data"><thead><tr><th>Edition</th><th class="num">MMC</th><th class="num">ALBUKHARY</th><th>Note</th></tr></thead><tbody>${cols.map((c) => `<tr><td>${esc(c.label)}</td><td class="num">${c.missing ? '—' : c.values.mmc}</td><td class="num">${c.missing ? '—' : c.values.ab}</td><td class="small muted">${c.missing ? 'No edition' : c.demo ? 'Demo content' : ''}</td></tr>`).join('')}</tbody></table></div></details></section>
+          <details class="related"><summary>Show as table</summary><div class="table-wrap" style="margin-top:.5rem"><table class="data"><thead><tr><th>Edition</th><th class="num">MMC</th><th class="num">Albukhary</th><th>Note</th></tr></thead><tbody>${cols.map((c) => `<tr><td>${esc(c.label)}</td><td class="num">${c.missing ? '—' : c.values.mmc}</td><td class="num">${c.missing ? '—' : c.values.ab}</td><td class="small muted">${c.missing ? 'No edition' : c.demo ? 'Demo content' : ''}</td></tr>`).join('')}</tbody></table></div></details></section>
         <section class="panel"><h2>Most-covered companies</h2><p class="small muted" style="margin-top:-.3rem">Unique stories across ${plural(t.editions.length, 'edition')}.</p>${top.length ? barList(top) : '<p class="muted">No tagged stories in this filter.</p>'}</section>
       </div>`
     wireFilterBar(view)
@@ -667,7 +667,7 @@ async function renderTrends(view) {
       ${filterBar()}
       <div class="grid g-side" style="margin-top:1rem">
         <section class="panel"><h2>Recurring developments</h2>${trends.filter((x) => !S.company || (x.entities || []).some((e) => companyAndChildren(S.company).has(e))).map((x) => `<div class="change-row"><span class="badge badge-cont">TREND</span><span><b>${esc(x.title)}</b><br><span class="small">${esc(x.detail)}</span><br>${(x.entities || []).filter((e) => S.companies[e]).map((e) => `<span class="chip ${wsOfCompany(e) === 'albukhary' ? 'chip-ab' : 'chip-mmc'}">${esc(companyName(e))}</span>`).join(' ')}</span></div>`).join('') || '<p class="muted">None for this filter.</p>'}</section>
-        <section class="panel"><h2>Group items per edition</h2><div class="legend"><span><span class="dot dot-mmc"></span>MMC Group sections</span><span><span class="dot dot-ab"></span>ALBUKHARY Group sections</span></div>${stackedBars(cols, { label: 'Weekly items per edition by group' })}
+        <section class="panel"><h2>Group items per edition</h2><div class="legend"><span><span class="dot dot-mmc"></span>MMC Group sections</span><span><span class="dot dot-ab"></span>Albukhary Group sections</span></div>${stackedBars(cols, { label: 'Weekly items per edition by group' })}
           <h3>Macro series</h3><div class="grid">${t.indicators.slice(0, 4).map((i) => `<div class="spark-card"><div class="t">${esc(i.label)}</div>${sparkline(i.series, { label: i.label, unit: i.unit, h: 60 })}</div>`).join('')}</div>
           <p class="tiny muted">See Macro Indicators for all validated series.</p></section>
       </div>`
@@ -685,7 +685,7 @@ const SUGGESTIONS = [
   'What is the latest coverage of Proton?',
 ]
 function evidenceCard(e) {
-  const label = { daily_highlight: 'Daily · key highlight', daily_media: 'Daily · media record', daily_front_page: 'Daily · front page', weekly_item: 'Weekly · news item', weekly_watch: 'Weekly · watchlist', weekly_pulse: 'Weekly · Macro Pulse', daily_digest: 'Daily · S1 digest (AI-compiled)' }[e.kind]
+  const label = { daily_highlight: 'Daily · key highlight', daily_media: 'Daily · media record', daily_front_page: 'Daily · front page', weekly_item: 'Weekly · news item', weekly_watch: 'Weekly · watchlist', weekly_pulse: 'Weekly · Macro Pulse', daily_digest: 'Daily · wider business news (AI-compiled)' }[e.kind]
   return `<div class="evidence"><div class="row"><span class="chip ${e.report_type === 'daily' ? 'chip-mmc' : 'chip-grey'}">${esc(label)}</span><span class="small muted">Edition ${esc(fmtDate(e.edition_date))}</span>${e.is_demo ? '<span class="chip chip-demo">demo</span>' : ''}${(e.companies || []).filter((c) => S.companies[c]).slice(0, 3).map((c) => `<span class="chip ${wsOfCompany(c) === 'albukhary' ? 'chip-ab' : 'chip-mmc'}">${esc(companyName(c))}</span>`).join('')}</div>
     <h4>${esc(e.title)}</h4>${e.body ? `<p class="small" style="margin:.2rem 0">${esc(e.body)}</p>` : ''}
     ${e.extra.map((x) => `<p class="small" style="margin:.25rem 0"><b>${esc(x.label)}:</b> ${esc(x.text)}</p>`).join('')}
@@ -695,7 +695,7 @@ function askFilters(prefix) {
   const comps = Object.values(S.companies)
   return `<div class="filterbar">
     <select class="input" id="${prefix}Type" aria-label="Report type"><option value="">Daily and Weekly</option>${S.me.report_types.map((t) => `<option value="${t}">${t === 'daily' ? 'Daily Brief only' : 'Weekly Brief only'}</option>`).join('')}</select>
-    <select class="input" id="${prefix}Group" aria-label="Group"><option value="">All groups</option>${S.me.workspaces.map((w) => `<option value="${w}">${w === 'mmc' ? 'MMC Group' : 'ALBUKHARY Group'}</option>`).join('')}</select>
+    <select class="input" id="${prefix}Group" aria-label="Group"><option value="">All groups</option>${S.me.workspaces.map((w) => `<option value="${w}">${w === 'mmc' ? 'MMC Group' : 'Albukhary Group'}</option>`).join('')}</select>
     <select class="input" id="${prefix}Co" aria-label="Company"><option value="">All companies</option>${comps.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
     <label class="small muted">From <input class="input" type="date" id="${prefix}From"></label><label class="small muted">To <input class="input" type="date" id="${prefix}To"></label></div>`
 }
@@ -833,12 +833,12 @@ function adminImport(av) {
     <textarea class="input" id="impText" rows="14" placeholder="A. Key highlights for MMC Group&#10;&#10;1. Headline&#10;Brief: …&#10;Insight: …&#10;&#10;MMC GROUP OF COMPANIES&#10;Date&#9;Headline&#9;Company&#9;Media Title&#10;…"></textarea>
     <div class="row" style="margin-top:.6rem"><button class="btn" id="impPrev">Preview</button><button class="btn btn-primary" id="impSave" disabled>Save as draft</button><span class="small muted" id="impMsg"></span></div></section>
     <div id="impOut"></div>
-    <section class="panel" style="margin-top:1rem"><h2>Add the S1 Daily News digest <span class="chip chip-ai">AI-compiled</span></h2>
-      <p class="small muted">Upload the S1 digest (PDF or text). Each day's items are added to that day's edition as a separate, labelled section — never mixed into GSC's highlights — and the edition returns to draft for approval. Days without a GSC report are skipped.</p>
+    <section class="panel" style="margin-top:1rem"><h2>Add the wider business news digest <span class="chip chip-ai">AI-compiled</span></h2>
+      <p class="small muted">Upload the digest (PDF or text). Each day's items are added to that day's edition as a separate, labelled section — never mixed into GSC's highlights — and the edition returns to draft for approval. Days without a GSC report are skipped.</p>
       <div class="row"><input class="input" type="file" id="s1File" accept=".pdf,.txt"><button class="btn" id="s1Prev">Preview</button><button class="btn btn-primary" id="s1Save" disabled>Add to editions</button></div>
       <div id="s1Out" style="margin-top:.8rem"></div></section>`
   const s1Send = async (mode) => {
-    const f = $('#s1File').files[0]; if (!f) { toast('Choose the S1 file first.'); return null }
+    const f = $('#s1File').files[0]; if (!f) { toast('Choose the digest file first.'); return null }
     const fd = new FormData(); fd.append('file', f); fd.append('mode', mode)
     return api('/api/admin/daily/digest', { method: 'POST', body: fd, allowError: true })
   }
@@ -853,7 +853,7 @@ function adminImport(av) {
   $('#s1Save').addEventListener('click', async () => {
     const r = await s1Send('save'); if (!r) return
     if (!r.ok) return toast(r.error || 'Save failed', 6000)
-    toast(`S1 items added to ${plural(r.saved.length, 'edition')} as new drafts. Submit them for approval from Editions.`, 6000)
+    toast(`Wider business news items added to ${plural(r.saved.length, 'edition')} as new drafts. Submit them for approval from Editions.`, 6000)
     await refreshBoot(); S.adminTab = 'editions'; renderAdmin($('#view'))
   })
   let last = null
@@ -904,7 +904,7 @@ async function adminTaxonomy(av) {
   const sectors = S.boot.sectors
   av.innerHTML = `<section class="panel"><h2>Company taxonomy</h2><p class="small muted">Aliases map spelling variants to one company. Source labels in reports are always kept as supplied; unmapped labels are flagged, never reassigned. Items marked “to confirm” need GSC confirmation of group membership.</p>
     <div class="table-wrap"><table class="data"><thead><tr><th>Company</th><th>Group</th><th>Parent</th><th>Sector</th><th>Aliases</th><th></th></tr></thead><tbody>
-    ${companies.map((c) => `<tr><td><b>${esc(c.name)}</b><br><span class="tiny muted">${esc(c.id)}</span>${c.confirmed ? '' : ' <span class="chip chip-demo">to confirm</span>'}</td><td>${c.group_id === 'mmc' ? 'MMC' : c.group_id === 'albukhary' ? 'ALBUKHARY' : 'External'}</td><td class="small">${esc(c.parent ? companies.find((x) => x.id === c.parent)?.name || c.parent : '')}</td><td class="small">${esc(sectors.find((s) => s.id === c.sector)?.name || c.sector)}</td><td class="small">${esc(c.aliases.join(', '))}</td><td><button class="btn btn-sm" data-edit="${esc(c.id)}">Edit</button></td></tr>`).join('')}</tbody></table></div>
+    ${companies.map((c) => `<tr><td><b>${esc(c.name)}</b><br><span class="tiny muted">${esc(c.id)}</span>${c.confirmed ? '' : ' <span class="chip chip-demo">to confirm</span>'}</td><td>${c.group_id === 'mmc' ? 'MMC' : c.group_id === 'albukhary' ? 'Albukhary' : 'External'}</td><td class="small">${esc(c.parent ? companies.find((x) => x.id === c.parent)?.name || c.parent : '')}</td><td class="small">${esc(sectors.find((s) => s.id === c.sector)?.name || c.sector)}</td><td class="small">${esc(c.aliases.join(', '))}</td><td><button class="btn btn-sm" data-edit="${esc(c.id)}">Edit</button></td></tr>`).join('')}</tbody></table></div>
     <button class="btn" id="coAdd" style="margin-top:.6rem">Add company</button></section>`
   const edit = (c) => {
     c = c || { id: '', name: '', group_id: 'mmc', parent: '', sector: '', aliases: [], sort_order: 500, confirmed: 0 }
@@ -934,7 +934,7 @@ async function adminAccess(av) {
   const [{ codes }, { sessions }, { domains }] = await Promise.all([api('/api/admin/codes'), api('/api/admin/sessions'), api('/api/admin/settings/domains')])
   const grantForm = (c = {}) => `<div class="grid g3">
     <div><div class="eyebrow">Roles</div><div class="checks" style="flex-direction:column">${Object.entries(ROLE_LABEL).filter(([r]) => r !== 'platform_admin' || S.me.roles.includes('platform_admin')).map(([r, l]) => `<label><input type="checkbox" name="role" value="${r}" ${(c.roles || ['reader']).includes(r) ? 'checked' : ''}> ${l}</label>`).join('')}</div></div>
-    <div><div class="eyebrow">Company access</div><div class="checks" style="flex-direction:column"><label><input type="checkbox" name="ws" value="mmc" ${(c.workspaces || ['mmc']).includes('mmc') ? 'checked' : ''}> MMC Group</label><label><input type="checkbox" name="ws" value="albukhary" ${(c.workspaces || []).includes('albukhary') ? 'checked' : ''}> ALBUKHARY Group</label></div></div>
+    <div><div class="eyebrow">Company access</div><div class="checks" style="flex-direction:column"><label><input type="checkbox" name="ws" value="mmc" ${(c.workspaces || ['mmc']).includes('mmc') ? 'checked' : ''}> MMC Group</label><label><input type="checkbox" name="ws" value="albukhary" ${(c.workspaces || []).includes('albukhary') ? 'checked' : ''}> Albukhary Group</label></div></div>
     <div><div class="eyebrow">Report types</div><div class="checks" style="flex-direction:column"><label><input type="checkbox" name="rt" value="daily" ${(c.report_types || ['daily', 'weekly']).includes('daily') ? 'checked' : ''}> Daily Brief</label><label><input type="checkbox" name="rt" value="weekly" ${(c.report_types || ['daily', 'weekly']).includes('weekly') ? 'checked' : ''}> Weekly Brief</label></div></div></div>`
   const readGrant = (root) => ({ roles: $$('[name=role]:checked', root).map((x) => x.value), workspaces: $$('[name=ws]:checked', root).map((x) => x.value), report_types: $$('[name=rt]:checked', root).map((x) => x.value) })
   av.innerHTML = `<div class="banner banner-info" style="margin-top:0"><span>Names typed at sign-in are recorded for accountability but are <b>not proof of identity</b>. Use separate codes per audience so they can be rotated or revoked independently. The production identity model is to be agreed with GSC.</span></div>
@@ -943,7 +943,7 @@ async function adminAccess(av) {
     <section class="panel" style="margin-top:1rem"><h2>Create an access code</h2><div id="newGrant">${grantForm()}</div>
       <div class="row" style="margin-top:.8rem"><input class="input" id="newLabel" placeholder="Label, e.g. GSC pilot readers" style="flex:1;min-width:200px"><input class="input" id="newEmail" type="email" placeholder="Personal: only for this email (optional)" style="width:280px" autocomplete="off">${S.me.roles.includes('platform_admin') ? `<input class="input" id="newCustom" placeholder="Chosen code (optional, readers only)" style="width:250px" autocomplete="off">` : ''}<label class="small muted">Expires after <input class="input" id="newDays" type="number" min="0" max="365" value="30" style="width:80px"> days (0 = no expiry)</label><button class="btn btn-primary" id="newGo">Create code</button></div><div id="newOut"></div></section>
     <section class="panel" style="margin-top:1rem"><h2>Access codes</h2><div class="table-wrap"><table class="data"><thead><tr><th>Label</th><th>Roles</th><th>Access</th><th>Code ends</th><th>Last used</th><th class="num">Signed in</th><th></th></tr></thead><tbody>
-    ${codes.map((c) => `<tr ${c.active ? '' : 'style="opacity:.55"'}><td><b>${esc(c.label)}</b>${c.bound_email ? `<br><span class="chip chip-mmc" title="Works only with this email">${esc(c.bound_email)}</span>` : ''}<br><span class="tiny muted">by ${esc(c.created_by)} · ${c.expires_at ? 'expires ' + esc(fmtDate(c.expires_at)) : 'no expiry'}</span></td><td class="small">${c.roles.map((r) => esc(ROLE_LABEL[r] || r)).join(', ')}</td><td class="small">${c.workspaces.map((w) => (w === 'mmc' ? 'MMC' : 'ALBUKHARY')).join(' + ')} · ${c.report_types.join(' + ')}</td><td>${c.code_hint ? `<code>…${esc(c.code_hint)}</code>` : '<span class="muted small">chosen code</span>'}</td><td class="small">${c.last_used_at ? esc(fmtTs(c.last_used_at)) : 'never'} (${c.use_count})</td><td class="num">${c.live_sessions}</td>
+    ${codes.map((c) => `<tr ${c.active ? '' : 'style="opacity:.55"'}><td><b>${esc(c.label)}</b>${c.bound_email ? `<br><span class="chip chip-mmc" title="Works only with this email">${esc(c.bound_email)}</span>` : ''}<br><span class="tiny muted">by ${esc(c.created_by)} · ${c.expires_at ? 'expires ' + esc(fmtDate(c.expires_at)) : 'no expiry'}</span></td><td class="small">${c.roles.map((r) => esc(ROLE_LABEL[r] || r)).join(', ')}</td><td class="small">${c.workspaces.map((w) => (w === 'mmc' ? 'MMC' : 'Albukhary')).join(' + ')} · ${c.report_types.join(' + ')}</td><td>${c.code_hint ? `<code>…${esc(c.code_hint)}</code>` : '<span class="muted small">chosen code</span>'}</td><td class="small">${c.last_used_at ? esc(fmtTs(c.last_used_at)) : 'never'} (${c.use_count})</td><td class="num">${c.live_sessions}</td>
       <td class="nowrap">${c.active ? `<button class="btn btn-sm" data-c-edit="${esc(c.id)}">Edit</button> <button class="btn btn-sm" data-c-rot="${esc(c.id)}">Rotate</button> <button class="btn btn-sm btn-danger" data-c-rev="${esc(c.id)}">Revoke</button>` : '<span class="chip chip-danger">Revoked</span>'}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No codes yet.</td></tr>'}</tbody></table></div></section>
     <section class="panel" style="margin-top:1rem"><h2>Signed-in sessions</h2><div class="table-wrap"><table class="data"><thead><tr><th>Email / name (self-entered)</th><th>Code</th><th>Device</th><th>Last seen</th><th>Expires</th><th></th></tr></thead><tbody>
     ${sessions.map((s) => `<tr><td>${esc(s.email || '—')}<br><span class="tiny muted">${esc(s.name)}</span></td><td class="small">${esc(s.code_label || (s.code_id === 'bootstrap' ? 'Bootstrap admin' : s.code_id))}</td><td class="small">${esc(s.device)}</td><td class="small">${esc(fmtTs(s.last_seen))}</td><td class="small">${esc(fmtTs(s.expires_at))}</td><td><button class="btn btn-sm btn-danger" data-s-rev="${esc(s.id)}">Sign out</button></td></tr>`).join('')}</tbody></table></div></section>`

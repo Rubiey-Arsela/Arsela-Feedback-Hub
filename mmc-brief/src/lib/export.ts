@@ -28,7 +28,7 @@ function fmt(d: string) {
 }
 
 function notices(m: EditionMeta) {
-  const out = [p('CONFIDENTIAL — for authorised MMC Group / ALBUKHARY Group recipients only. Do not forward outside the approved distribution.', { size: 17, color: 'B42318', bold: true })]
+  const out = [p('CONFIDENTIAL — for authorised MMC Group / Albukhary Group recipients only. Do not forward outside the approved distribution.', { size: 17, color: 'B42318', bold: true })]
   if (m.is_demo) out.push(p(`DEMONSTRATION CONTENT: ${m.demo_note}`, { size: 17, color: '93370D', italics: true }))
   return out
 }
@@ -74,15 +74,15 @@ export async function exportDailyDocx(m: EditionMeta, d: DailyData, tax: Taxonom
       for (const f of d.front_page) children.push(p(`${fmt(f.date)} — ${f.headline} (${f.media})`, { size: 20 }))
     }
     if (d.mmc_table.length) { children.push(h('MMC Group of Companies — Media Coverage', HeadingLevel.HEADING_1)); children.push(mediaTable(d.mmc_table, tax)) }
-    if (d.others_table.length) { children.push(h('Others — ALBUKHARY Group Media Coverage', HeadingLevel.HEADING_1)); children.push(mediaTable(d.others_table, tax)) }
+    if (d.others_table.length) { children.push(h('Others — Albukhary Group Media Coverage', HeadingLevel.HEADING_1)); children.push(mediaTable(d.others_table, tax)) }
     if (d.digest?.items?.length) {
-      children.push(h('Wider Business News — S1 Daily News (AI-compiled)', HeadingLevel.HEADING_1))
-      children.push(p('Compiled by S1 with ChatGPT (AI). Separate from GSC’s media monitoring and not reviewed by GSC. “S1 impact” lines are AI-generated assessments. Check the original source before relying on any item.', { size: 18, color: '5B3FA8', italics: true }))
+      children.push(h('Wider Business News (AI-compiled)', HeadingLevel.HEADING_1))
+      children.push(p('AI-compiled. Separate from GSC’s media monitoring and not reviewed by GSC. Check the original source before relying on any item.', { size: 18, color: '5B3FA8', italics: true }))
       for (const it of d.digest.items) {
         children.push(new Paragraph({ spacing: { before: 120, after: 60 }, children: [new TextRun({ text: it.headline, font: FONT, size: 22, bold: true, color: NAVY })] }))
         if (it.what) children.push(new Paragraph({ children: [new TextRun({ text: 'What happened: ', bold: true, font: FONT, size: 20 }), new TextRun({ text: it.what, font: FONT, size: 20 })] }))
-        if (it.impact) children.push(new Paragraph({ children: [new TextRun({ text: 'S1 impact (AI-generated): ', bold: true, font: FONT, size: 20 }), new TextRun({ text: it.impact, font: FONT, size: 20 })] }))
-        children.push(p(`Source as stated by S1: ${it.source || 'not stated'}${it.source_date ? ' · ' + fmt(it.source_date) : ''}`, { size: 19, color: '6B7280' }))
+        if (it.impact) children.push(new Paragraph({ children: [new TextRun({ text: 'Impact (AI-generated): ', bold: true, font: FONT, size: 20 }), new TextRun({ text: it.impact, font: FONT, size: 20 })] }))
+        children.push(p(`Source: ${it.source || 'not stated'}${it.source_date ? ' · ' + fmt(it.source_date) : ''}`, { size: 19, color: '6B7280' }))
       }
     }
   }
