@@ -5,7 +5,7 @@ const SOW_APPS: [name: string, url: string | null][] = [
   ['Arsela Feedback Hub', FEEDBACK],
   ['CoProjecta', 'https://coprojecta.pages.dev/api/auth/arsela/start'],
   ['Coordinatra', 'https://coordinatra.pages.dev/'],
-  ['Maida Vale Weekly Brief', 'https://maida-vale-weekly-brief.pages.dev/'],
+  ['Maida Vale Weekly Brief', 'https://maida-vale-weekly-brief.pages.dev/auth/arsela/start'],
   ['Costentra', 'https://costentra-site.pages.dev/'],
   ['WiraSafe', 'https://whsapp-admin.pages.dev/'],
   ['Beacon by Arsela', 'https://beacon-arsela.pages.dev/api/auth/arsela/start'],
