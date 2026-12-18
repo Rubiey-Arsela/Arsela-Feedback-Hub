@@ -16,7 +16,8 @@ import {
 } from './lib/editions'
 import { ask, buildDocs, recognisedTerms, searchArchive } from './lib/ask'
 import { parseGscReport } from './lib/importer'
-import { detectWeeklyDates, draftBriefInsight, extractWeekly, pdfToText } from './lib/weeklyPdf'
+import { parseS1Digest } from './lib/digest'
+import { detectWeeklyDates, draftBriefInsight, extractWeekly, pdfToLines, pdfToText } from './lib/weeklyPdf'
 import { exportDailyDocx, exportWeeklyDocx } from './lib/export'
 import { normaliseCode, dailyId, deviceFrom, generateAccessCode, nowSql, randomToken, safeJson, sha256Hex, weeklyId } from './lib/util'
 // @ts-ignore — raw HTML imports (Vite)
@@ -445,7 +446,7 @@ admin.post('/daily/import-file', async (c) => {
   if (file.size > 20 * 1024 * 1024) return c.json({ ok: false, error: 'File too large (20 MB max).' }, 413)
   const buf = await file.arrayBuffer()
   let text: string
-  if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') text = (await pdfToText(buf)).text
+  if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') text = (await pdfToLines(buf)).text
   else text = new TextDecoder().decode(buf)
   let sourceFile: string | null = null
   if (form!.get('mode') === 'save') {
@@ -454,6 +455,47 @@ admin.post('/daily/import-file', async (c) => {
     sourceFile = JSON.stringify({ name: file.name, r2_key: key, size: file.size })
   }
   return importDaily(c, text, { edition_date: String(form!.get('edition_date') || ''), mode: String(form!.get('mode') || 'preview'), replace: form!.get('replace') === 'true' }, sourceFile)
+})
+
+// ---- S1 Daily News digest (AI-compiled; stored separately from GSC content)
+admin.post('/daily/digest', async (c) => {
+  const s = c.get('session')
+  if (!canEdit(s, 'daily')) return c.json({ ok: false, error: 'Requires a daily editor role.' }, 403)
+  let text = '', mode = 'preview'
+  if ((c.req.header('content-type') || '').includes('multipart/form-data')) {
+    const form = await c.req.formData().catch(() => null)
+    const file = form?.get('file') as File | null
+    if (!file || typeof file === 'string') return c.json({ ok: false, error: 'Choose a file.' }, 400)
+    if (file.size > 20 * 1024 * 1024) return c.json({ ok: false, error: 'File too large (20 MB max).' }, 413)
+    const buf = await file.arrayBuffer()
+    text = /\.pdf$/i.test(file.name) || file.type === 'application/pdf' ? (await pdfToLines(buf)).text : new TextDecoder().decode(buf)
+    mode = String(form!.get('mode') || 'preview')
+  } else {
+    const b = await c.req.json<any>().catch(() => ({}))
+    text = typeof b.text === 'string' ? b.text.slice(0, 2_000_000) : ''
+    mode = b.mode || 'preview'
+  }
+  const tax = await loadTaxonomy(c.env.DB)
+  const parsed = parseS1Digest(text, tax)
+  const plan = [] as { date: string; edition_id: string; items: number; action: string }[]
+  for (const d of parsed.days) {
+    const id = dailyId(d.date)
+    const row = await c.env.DB.prepare('SELECT * FROM editions WHERE id = ?').bind(id).first<EditionRow>()
+    const hasGsc = row && row.status !== 'placeholder'
+    plan.push({ date: d.date, edition_id: id, items: d.digest.items.length, action: !d.digest.items.length ? 'nothing to add' : hasGsc ? 'add to edition (new draft)' : 'skipped — import the GSC report for this date first' })
+  }
+  if (mode !== 'save') return c.json({ ok: true, preview: { ...parsed, plan } })
+  if (parsed.flags.some((f) => f.level === 'error')) return c.json({ ok: false, error: 'The digest has blocking errors; nothing was saved.', preview: { ...parsed, plan } }, 422)
+  const saved: string[] = []
+  for (const d of parsed.days) {
+    const id = dailyId(d.date)
+    const row = await c.env.DB.prepare('SELECT * FROM editions WHERE id = ?').bind(id).first<EditionRow>()
+    if (!row || row.status === 'placeholder' || !d.digest.items.length) continue
+    const data = { ...safeJson<DailyData>(row.data, emptyDaily()), digest: d.digest }
+    await writeWorking(c, row, data, 'digest', `Added S1 Daily News digest (${d.digest.items.length} items, AI-compiled)`)
+    saved.push(id)
+  }
+  return c.json({ ok: true, saved, plan })
 })
 
 // ---- Weekly PDF upload
@@ -575,6 +617,8 @@ admin.post('/codes', requirePerm('manage_access'), async (c) => {
     if (custom.length < 12 && g.roles.some((r) => r !== 'reader')) return c.json({ ok: false, error: 'Codes with staff roles must be generated (12 characters). Use a chosen code for readers only.' }, 400)
     const hash = await hashCode(custom)
     if (await c.env.DB.prepare('SELECT 1 FROM access_codes WHERE code_hash = ? AND active = 1').bind(hash).first()) return c.json({ ok: false, error: 'That code is already in use.' }, 409)
+    // A revoked code may be issued again: retire the old row's hash (code_hash is unique).
+    await c.env.DB.prepare("UPDATE access_codes SET code_hash = 'retired:' || id WHERE code_hash = ? AND active = 0").bind(hash).run()
     issued = { code: custom, hash }
   } else issued = await issueCode(c)
   const bound = String(b.bound_email || '').trim().toLowerCase()

@@ -11,7 +11,7 @@ import { tokens } from './util'
 
 export interface Doc {
   id: string
-  kind: 'daily_highlight' | 'daily_media' | 'daily_front_page' | 'weekly_item' | 'weekly_watch' | 'weekly_pulse'
+  kind: 'daily_highlight' | 'daily_media' | 'daily_front_page' | 'daily_digest' | 'weekly_item' | 'weekly_watch' | 'weekly_pulse'
   report_type: ReportType
   edition_id: string
   edition_date: string
@@ -53,6 +53,14 @@ export function buildDocs(tax: Taxonomy, rows: EditionRow[], s: Session): Doc[] 
       }
       for (const f of d.front_page) {
         docs.push({ ...base, id: `${r.id}:${f.id}`, kind: 'daily_front_page', title: f.headline, body: '', extra: [], companies: detectCompanies(tax, f.headline), group: 'shared', source: f.media, url: '', date: f.date, anchor: `fp-${f.id}` })
+      }
+      for (const it of d.digest?.items || []) {
+        const ws = [...new Set(it.company_ids.map((c) => tax.byId[c]?.group_id))]
+        docs.push({
+          ...base, id: `${r.id}:${it.id}`, kind: 'daily_digest', title: it.headline, body: it.what,
+          extra: [{ label: 'S1 impact (AI-generated)', text: it.impact }].filter((e) => e.text), companies: it.company_ids,
+          group: ws.length === 1 ? (ws[0] as any) : 'shared', source: `${it.source} — via S1 Daily News (AI-compiled)`, url: '', date: it.source_date, anchor: `s1-${it.id}`,
+        })
       }
     } else {
       const w = body as WeeklyData

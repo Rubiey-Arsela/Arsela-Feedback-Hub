@@ -5,6 +5,7 @@
 // applied here, server-side, before anything leaves the Worker — the same
 // filtered data feeds the report views, search, Ask and exports.
 
+import { digestVisible } from './digest'
 import type {
   Company, DailyData, DailyHighlight, EditionRow, MediaRow, ReportType, Session, WeeklyData, WeeklyItem, Workspace,
 } from './types'
@@ -117,6 +118,7 @@ export function filterDaily(d: DailyData, ws: Workspace[], tax?: Taxonomy): Dail
     mmc_table: ws.includes('mmc') ? d.mmc_table || [] : [],
     others_table: ws.includes('albukhary') ? d.others_table || [] : [],
     exec_highlights: ws.includes('mmc') && ws.includes('albukhary') ? d.exec_highlights : undefined,
+    digest: d.digest ? { ...d.digest, items: d.digest.items.filter((it) => digestVisible(it, ws, tax)) } : undefined,
   }
 }
 

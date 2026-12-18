@@ -53,7 +53,7 @@ ok((await client()('/api/login', { name: 'E2E thief', email: EMAIL, code: cP.cod
 const pc = client(); ok((await pc('/api/login', { name: 'E2E owner', email: 'owner.test@mmc.com.my', code: cP.code })).json.ok, 'personal code works for its owner')
 ok((await admin('/api/admin/codes', { label: 'E2E weak staff', roles: ['gsc_editor'], workspaces: ['mmc'], report_types: ['daily'], custom_code: '9876' })).status === 400, 'short chosen code refused for staff roles')
 const cC = (await admin('/api/admin/codes', { label: 'E2E chosen reader', roles: ['reader'], workspaces: ['mmc'], report_types: ['daily'], custom_code: '9876', expires_days: 1 })).json
-ok(cC.ok && (await client()('/api/login', { name: 'E2E pin', email: EMAIL, code: '9876' })).json.ok, 'chosen reader code works')
+ok(cC.ok && (await client()('/api/login', { name: 'E2E pin', email: EMAIL, code: '9876' })).json.ok, 'chosen reader code works (and a revoked code can be issued again)')
 await admin(`/api/admin/codes/${cP.id}/revoke`, {}); await admin(`/api/admin/codes/${cC.id}/revoke`, {})
 
 const ra = client(); await ra('/api/login', { name: 'E2E reader A', email: EMAIL, code: cA.code })

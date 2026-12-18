@@ -97,6 +97,27 @@ export interface DailyData {
   tables_supplied?: boolean // false = report had no media tables (shown as 'not supplied', never as zero coverage)
   attachments_expected?: number
   notes?: string
+  digest?: DailyDigest // S1 Daily News — AI-compiled, separate from GSC content
+}
+
+export interface DigestItem {
+  id: string
+  n: number
+  headline: string
+  pillars: string[]
+  what: string
+  impact: string // the digest's own "S1 impact"/"S1 angle" — AI-generated assessment
+  source: string
+  source_date: string
+  company_ids: string[]
+  _pillars?: string
+}
+export interface DailyDigest {
+  source_name: string
+  ai_compiled: boolean
+  intro: string
+  items: DigestItem[]
+  watch: string[]
 }
 
 // --------------------------------------------------------------- weekly

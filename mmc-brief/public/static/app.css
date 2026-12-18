@@ -318,3 +318,13 @@ table.data td.num { text-align: right; font-variant-numeric: tabular-nums; }
   .print-head { display: block !important; }
 }
 .print-head { display: none; }
+
+/* S1 digest (AI-compiled source) */
+.chip-ai { background: #efe9fb; color: #5b3fa8; border: 1px solid #ddd0f5; }
+:root[data-theme=dark] .chip-ai { background: #2b2346; color: #cbb8f5; border-color: #3d3263; }
+.banner-ai { background: #f6f2fd; border: 1px solid #e2d8f7; color: var(--text); }
+:root[data-theme=dark] .banner-ai { background: #221d36; border-color: #3d3263; }
+.story.s1 { border-left-style: dashed; }
+.story.s1.neutral { border-left-color: var(--line-strong); }
+.insight.ai { background: #f8f5fe; }
+:root[data-theme=dark] .insight.ai { background: #201b31; }

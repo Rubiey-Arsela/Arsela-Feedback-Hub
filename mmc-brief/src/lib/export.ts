@@ -75,6 +75,16 @@ export async function exportDailyDocx(m: EditionMeta, d: DailyData, tax: Taxonom
     }
     if (d.mmc_table.length) { children.push(h('MMC Group of Companies — Media Coverage', HeadingLevel.HEADING_1)); children.push(mediaTable(d.mmc_table, tax)) }
     if (d.others_table.length) { children.push(h('Others — ALBUKHARY Group Media Coverage', HeadingLevel.HEADING_1)); children.push(mediaTable(d.others_table, tax)) }
+    if (d.digest?.items?.length) {
+      children.push(h('Wider Business News — S1 Daily News (AI-compiled)', HeadingLevel.HEADING_1))
+      children.push(p('Compiled by S1 with ChatGPT (AI). Separate from GSC’s media monitoring and not reviewed by GSC. “S1 impact” lines are AI-generated assessments. Check the original source before relying on any item.', { size: 18, color: '5B3FA8', italics: true }))
+      for (const it of d.digest.items) {
+        children.push(new Paragraph({ spacing: { before: 120, after: 60 }, children: [new TextRun({ text: it.headline, font: FONT, size: 22, bold: true, color: NAVY })] }))
+        if (it.what) children.push(new Paragraph({ children: [new TextRun({ text: 'What happened: ', bold: true, font: FONT, size: 20 }), new TextRun({ text: it.what, font: FONT, size: 20 })] }))
+        if (it.impact) children.push(new Paragraph({ children: [new TextRun({ text: 'S1 impact (AI-generated): ', bold: true, font: FONT, size: 20 }), new TextRun({ text: it.impact, font: FONT, size: 20 })] }))
+        children.push(p(`Source as stated by S1: ${it.source || 'not stated'}${it.source_date ? ' · ' + fmt(it.source_date) : ''}`, { size: 19, color: '6B7280' }))
+      }
+    }
   }
   children.push(p(`Exported ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC from the MMC Group Brief. Source links may be subject to media-licence terms.`, { size: 16, color: '6B7280', italics: true }))
   return Packer.toBuffer(new Document({ creator: 'MMC Group Brief', title: `MMC Daily Brief ${m.edition_date}`, sections: [{ children }] })) as unknown as Promise<Uint8Array>

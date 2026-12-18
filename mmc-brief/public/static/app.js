@@ -377,9 +377,11 @@ function renderDailySummary(view, ed) {
     </div>
     ${groups.map(([g, list]) => `<div class="section-title"><h2>${esc(GROUP_LABEL[g])}</h2><span class="chip ${g === 'mmc' ? 'chip-mmc' : g === 'other' ? 'chip-grey' : 'chip-ab'}">${plural(list.length, 'story', 'stories')}</span><span class="line"></span></div>
       <div class="stories">${list.map((h) => storyCard(h, v, { compact: true })).join('')}</div>`).join('')}
-    ${v.data.takeaways?.length && S.group === 'all' && !S.company ? `<section class="panel" style="margin-top:1.2rem"><h2>Overall Key Takeaways <span class="chip chip-grey">as supplied by GSC</span></h2><ul class="takeaways">${v.data.takeaways.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}`
+    ${v.data.takeaways?.length && S.group === 'all' && !S.company ? `<section class="panel" style="margin-top:1.2rem"><h2>Overall Key Takeaways <span class="chip chip-grey">as supplied by GSC</span></h2><ul class="takeaways">${v.data.takeaways.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}
+    ${digestSection(v.data, 0, { limit: 6 })}`
   wireFilterBar(view)
   $$('[data-jump]', view).forEach((b) => b.addEventListener('click', () => scrollToAnchor(b.dataset.jump)))
+  $$('[data-goreport]', view).forEach((b) => b.addEventListener('click', () => { go({ tab: 'report' }); scrollToAnchor('sec-s1') }))
 }
 
 function mediaTable(rows, clusters, tableKey) {
@@ -425,9 +427,54 @@ function renderDailyReport(view, ed) {
     ${showAB ? sectionTitle(++n, 'Other ALBUKHARY Group Media Coverage') + (supplied ? mediaTable(d.others_table, v.clusters.others, 'others_table') : notSupplied) : ''}
     ${sectionTitle(++n, 'Front-Page Business News Highlights')}
     ${!supplied ? notSupplied : d.front_page.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Headline</th><th>Media title</th><th>Attachment</th></tr></thead><tbody>${d.front_page.map((f) => `<tr id="fp-${esc(f.id)}"><td class="nowrap">${esc(fmtShort(f.date))}</td><td>${esc(f.headline)} ${f.lang && f.lang !== 'en' ? `<span class="lang">${LANG[f.lang] || esc(f.lang)}</span>` : ''}</td><td>${esc(f.media)}</td><td>${f.attachment ? `<a href="/api/attachments/${esc(f.attachment)}" target="_blank" rel="noopener">View</a>` : '<span class="muted">Not supplied</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No front-page records.</div>'}
+    <div id="sec-s1">${digestSection(d, d.digest?.items?.length ? ++n : 0)}</div>
     ${d.takeaways?.length ? sectionTitle('•', 'Overall Key Takeaways', '<span class="chip chip-grey">as supplied by GSC</span>') + `<section class="panel"><ul class="takeaways">${d.takeaways.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}`
   wireFilterBar(view)
   $$('[data-jump]', view).forEach((b) => b.addEventListener('click', () => scrollToAnchor(b.dataset.jump)))
+}
+
+
+// ------------------------------------------------------------- S1 digest
+const S1_NOTE = 'Compiled by S1 with ChatGPT (AI). Separate from GSC’s media monitoring and not reviewed by GSC. “S1 impact” lines are AI-generated assessments. Check the original source before relying on any item.'
+function digestRank(it) {
+  const gs = it.company_ids.map(wsOfCompany)
+  return gs.includes('mmc') ? 0 : gs.includes('albukhary') ? 1 : 2
+}
+function digestItems(d) {
+  const items = (d.digest?.items || []).filter((it) => {
+    if (S.company) { const set = companyAndChildren(S.company); return it.company_ids.some((c) => set.has(c)) }
+    if (S.group !== 'all') return it.company_ids.some((c) => wsOfCompany(c) === S.group)
+    return true
+  })
+  return items.map((it, i) => ({ it, i })).sort((a, b) => digestRank(a.it) - digestRank(b.it) || a.i - b.i).map((x) => x.it)
+}
+function digestCard(it) {
+  const r = digestRank(it)
+  return `<article class="story s1 ${r === 1 ? 'ab' : r === 2 ? 'neutral' : ''}" id="s1-${esc(it.id)}">
+    <div class="story-top"><span class="chip chip-ai" title="${esc(S1_NOTE)}">S1 · AI-compiled</span>${it.company_ids.length ? `<span class="tiny muted">Relevant to (per S1):</span> ${companyChips(it.company_ids)}` : ''}${it.pillars.map((p) => `<span class="chip chip-grey">${esc(p)}</span>`).join('')}</div>
+    <h3>${esc(it.headline)}</h3>
+    ${it.what ? `<p><span class="lbl">What happened</span>${esc(it.what)}</p>` : ''}
+    ${it.impact ? `<div class="insight ai"><span class="lbl">S1 impact · AI-generated</span>${esc(it.impact)}</div>` : ''}
+    <div class="story-meta"><span>Source (as stated by S1): ${esc(it.source || 'not stated')}</span>${it.source_date ? `<span>${esc(fmtDate(it.source_date))}</span>` : ''}<span class="muted">No link supplied</span></div>
+  </article>`
+}
+function digestSection(d, n, opts = {}) {
+  if (!d.digest?.items?.length) return ''
+  const items = digestItems(d)
+  const shown = opts.limit ? items.slice(0, opts.limit) : items
+  const title = 'Wider Business News — S1 Daily News'
+  const head = n ? sectionTitle(n, title, '<span class="chip chip-ai">AI-compiled</span>') : `<div class="section-title"><h2>${title}</h2><span class="chip chip-ai">AI-compiled</span><span class="chip chip-grey">${plural(items.length, 'item')}</span><span class="line"></span></div>`
+  const tableView = S.mode === 'table' && !opts.limit
+  const body = !shown.length ? '<div class="empty">No S1 items in this filter.</div>'
+    : tableView ? `<div class="table-wrap"><table class="data"><thead><tr><th>Headline</th><th>Relevant to</th><th>What happened</th><th>S1 impact (AI)</th><th>Source</th></tr></thead><tbody>${shown.map((it) => `<tr id="s1-${esc(it.id)}"><td><b>${esc(it.headline)}</b></td><td class="small">${esc(it.company_ids.map(companyName).join(', ') || '—')}</td><td class="small">${esc(it.what)}</td><td class="small">${esc(it.impact)}</td><td class="small">${esc(it.source)}${it.source_date ? ', ' + esc(fmtShort(it.source_date)) : ''}</td></tr>`).join('')}</tbody></table></div>`
+    : `<div class="stories">${shown.map(digestCard).join('')}</div>`
+  const full = !opts.limit && S.group === 'all' && !S.company
+  return `${head}
+    <div class="banner banner-ai"><span>ⓘ</span><span>${esc(S1_NOTE)}</span></div>
+    ${d.digest.intro && full ? `<p class="small muted">${esc(d.digest.intro)}</p>` : ''}
+    ${body}
+    ${opts.limit && items.length > opts.limit ? `<p style="margin-top:.6rem"><button class="btn btn-sm" data-goreport="s1">See all ${items.length} S1 items in the Full Report →</button></p>` : ''}
+    ${full && d.digest.watch?.length ? `<section class="panel" style="margin-top:.8rem"><h3 style="margin-top:0">S1 signals and watch items <span class="chip chip-ai">AI-compiled</span></h3><ol class="takeaways">${d.digest.watch.map((w) => `<li>${esc(w)}</li>`).join('')}</ol></section>` : ''}`
 }
 
 // ================================================================ WEEKLY
@@ -638,7 +685,7 @@ const SUGGESTIONS = [
   'What is the latest coverage of Proton?',
 ]
 function evidenceCard(e) {
-  const label = { daily_highlight: 'Daily · key highlight', daily_media: 'Daily · media record', daily_front_page: 'Daily · front page', weekly_item: 'Weekly · news item', weekly_watch: 'Weekly · watchlist', weekly_pulse: 'Weekly · Macro Pulse' }[e.kind]
+  const label = { daily_highlight: 'Daily · key highlight', daily_media: 'Daily · media record', daily_front_page: 'Daily · front page', weekly_item: 'Weekly · news item', weekly_watch: 'Weekly · watchlist', weekly_pulse: 'Weekly · Macro Pulse', daily_digest: 'Daily · S1 digest (AI-compiled)' }[e.kind]
   return `<div class="evidence"><div class="row"><span class="chip ${e.report_type === 'daily' ? 'chip-mmc' : 'chip-grey'}">${esc(label)}</span><span class="small muted">Edition ${esc(fmtDate(e.edition_date))}</span>${e.is_demo ? '<span class="chip chip-demo">demo</span>' : ''}${(e.companies || []).filter((c) => S.companies[c]).slice(0, 3).map((c) => `<span class="chip ${wsOfCompany(c) === 'albukhary' ? 'chip-ab' : 'chip-mmc'}">${esc(companyName(c))}</span>`).join('')}</div>
     <h4>${esc(e.title)}</h4>${e.body ? `<p class="small" style="margin:.2rem 0">${esc(e.body)}</p>` : ''}
     ${e.extra.map((x) => `<p class="small" style="margin:.25rem 0"><b>${esc(x.label)}:</b> ${esc(x.text)}</p>`).join('')}
@@ -785,7 +832,30 @@ function adminImport(av) {
       <label class="field">Or upload a file<input class="input" type="file" id="impFile" accept=".txt,.eml,.html,.htm,.pdf"></label></div>
     <textarea class="input" id="impText" rows="14" placeholder="A. Key highlights for MMC Group&#10;&#10;1. Headline&#10;Brief: …&#10;Insight: …&#10;&#10;MMC GROUP OF COMPANIES&#10;Date&#9;Headline&#9;Company&#9;Media Title&#10;…"></textarea>
     <div class="row" style="margin-top:.6rem"><button class="btn" id="impPrev">Preview</button><button class="btn btn-primary" id="impSave" disabled>Save as draft</button><span class="small muted" id="impMsg"></span></div></section>
-    <div id="impOut"></div>`
+    <div id="impOut"></div>
+    <section class="panel" style="margin-top:1rem"><h2>Add the S1 Daily News digest <span class="chip chip-ai">AI-compiled</span></h2>
+      <p class="small muted">Upload the S1 digest (PDF or text). Each day's items are added to that day's edition as a separate, labelled section — never mixed into GSC's highlights — and the edition returns to draft for approval. Days without a GSC report are skipped.</p>
+      <div class="row"><input class="input" type="file" id="s1File" accept=".pdf,.txt"><button class="btn" id="s1Prev">Preview</button><button class="btn btn-primary" id="s1Save" disabled>Add to editions</button></div>
+      <div id="s1Out" style="margin-top:.8rem"></div></section>`
+  const s1Send = async (mode) => {
+    const f = $('#s1File').files[0]; if (!f) { toast('Choose the S1 file first.'); return null }
+    const fd = new FormData(); fd.append('file', f); fd.append('mode', mode)
+    return api('/api/admin/daily/digest', { method: 'POST', body: fd, allowError: true })
+  }
+  $('#s1Prev').addEventListener('click', async () => {
+    const r = await s1Send('preview'); if (!r) return
+    if (!r.ok) return toast(r.error || 'Preview failed', 5000)
+    const p = r.preview
+    $('#s1Save').disabled = p.flags.some((f) => f.level === 'error') || !p.plan.some((x) => /^add/.test(x.action))
+    $('#s1Out').innerHTML = `<div class="grid g2"><div><h3 style="margin-top:0">${p.stats.items} items over ${plural(p.stats.days, 'day')}</h3><table class="data"><thead><tr><th>Edition</th><th class="num">Items</th><th>Action</th></tr></thead><tbody>${p.plan.map((x) => `<tr><td>${esc(fmtDate(x.date, { dow: true }))}</td><td class="num">${x.items}</td><td class="small">${esc(x.action)}</td></tr>`).join('')}</tbody></table></div>
+      <div><h3 style="margin-top:0">Checks</h3><ul class="flags">${p.flags.map((f) => `<li class="${f.level}"><b>${esc(f.where)}</b> — ${esc(f.message)}</li>`).join('') || '<li class="info">No issues found.</li>'}</ul></div></div>`
+  })
+  $('#s1Save').addEventListener('click', async () => {
+    const r = await s1Send('save'); if (!r) return
+    if (!r.ok) return toast(r.error || 'Save failed', 6000)
+    toast(`S1 items added to ${plural(r.saved.length, 'edition')} as new drafts. Submit them for approval from Editions.`, 6000)
+    await refreshBoot(); S.adminTab = 'editions'; renderAdmin($('#view'))
+  })
   let last = null
   const send = async (mode, replace = false) => {
     const file = $('#impFile').files[0]

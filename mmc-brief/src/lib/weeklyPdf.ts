@@ -108,3 +108,40 @@ export async function draftBriefInsight(env: Bindings, headline: string, sourceT
     `Headline: ${headline}\n\nSupplied text:\n${sourceText.slice(0, 6000)}\n\nReturn {"brief": string, "insight": string}.`)
   return { brief: r.brief || '', insight: r.insight || '' }
 }
+
+// Text in visual reading order: rebuilds lines from item positions (top to
+// bottom, left to right). Plain extraction can emit a page's headings after its
+// body text, which breaks parsers that rely on line order.
+export async function pdfToLines(buf: ArrayBuffer): Promise<PdfText> {
+  const { getDocumentProxy } = await import('unpdf')
+  const pdf = await getDocumentProxy(new Uint8Array(buf))
+  const out: string[] = []
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p)
+    const tc = await page.getTextContent()
+    const rows: { y: number; parts: { x: number; s: string; w: number }[] }[] = []
+    for (const it of tc.items as any[]) {
+      if (!it || typeof it.str !== 'string' || !it.str) continue
+      const y = it.transform[5], x = it.transform[4]
+      let row = rows.find((r) => Math.abs(r.y - y) < 2.5)
+      if (!row) { row = { y, parts: [] }; rows.push(row) }
+      row.parts.push({ x, s: it.str, w: it.width || 0 })
+    }
+    rows.sort((a, b) => b.y - a.y)
+    let prevY: number | null = null
+    for (const r of rows) {
+      r.parts.sort((a, b) => a.x - b.x)
+      let line = '', end: number | null = null
+      for (const q of r.parts) {
+        if (end !== null && q.x - end > 1.5 && !line.endsWith(' ') && !q.s.startsWith(' ')) line += ' '
+        line += q.s
+        end = q.x + q.w
+      }
+      if (prevY !== null && prevY - r.y > 20) out.push('')
+      out.push(line.replace(/\s+$/, ''))
+      prevY = r.y
+    }
+    out.push('')
+  }
+  return { text: out.join('\n'), pages: pdf.numPages }
+}
