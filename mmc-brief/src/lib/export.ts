@@ -72,8 +72,7 @@ export async function exportDailyDocx(m: EditionMeta, d: DailyData, tax: Taxonom
   ]
   for (const [g, label] of groups) {
     const hs = d.highlights.filter((x) => x.group === g)
-    const ws = wn.filter((it) => wnGroup(it) === g)
-    if (!hs.length && !ws.length) continue
+    if (!hs.length) continue
     children.push(h(label))
     for (const x of hs) {
       children.push(new Paragraph({ spacing: { before: 120, after: 60 }, children: [new TextRun({ text: x.headline, font: FONT, size: 22, bold: true, color: NAVY })] }))
@@ -81,13 +80,29 @@ export async function exportDailyDocx(m: EditionMeta, d: DailyData, tax: Taxonom
       children.push(new Paragraph({ children: [new TextRun({ text: 'Insight: ', bold: true, font: FONT, size: 20 }), new TextRun({ text: x.insight || '—', font: FONT, size: 20 })] }))
       children.push(new Paragraph({ spacing: { after: 120 }, children: [new TextRun({ text: [x.publisher, x.article_date && fmt(x.article_date)].filter(Boolean).join(' · ') + (x.url ? ' · ' : ''), font: FONT, size: 19, color: '6B7280' }), ...(x.url ? [link('Original article', x.url)] : [])] }))
     }
-    if (ws.length) {
-      children.push(p('Wider news', { size: 18, color: '6B7280', italics: true }))
-      for (const it of mode === 'full' ? ws : ws.slice(0, 5)) {
+  }
+  // Wider news, by industry (Maida Vale style), MMC items first within each industry.
+  if (wn.length) {
+    const IND: [string, RegExp | null][] = [
+      ['Ports & Logistics', /ports|marine|postal|courier|logistic/i], ['Energy & Utilities', /energy|power|utilit|water|gas\b|sustainab/i],
+      ['Engineering & Construction', /engineering|construction/i], ['Aviation', /aviation|airport|airline/i],
+      ['Property', /real estate|property|hospitality|industrial land/i], ['Automotive', /automotive|vehicle/i],
+      ['Agribusiness & Food Security', /food|agro|agri|plantation|palm/i], ['Financial Services', /financ|bank|insur/i],
+      ['Media & Technology', /media|broadcast|digital|technolog|telecom/i], ['Market & Policy', null],
+    ]
+    const ind = (it: { pillars?: string[] }) => { for (const p of it.pillars || []) for (const [l, re] of IND) if (re && re.test(p)) return l; return 'Market & Policy' }
+    const rank = (it: { company_ids: string[] }) => ['mmc', 'drb_hicom', 'tradewinds', 'albukhary', 'market'].indexOf(wnGroup(it))
+    children.push(h('Wider News', HeadingLevel.HEADING_1))
+    for (const [label] of IND) {
+      const items = wn.filter((it) => ind(it) === label).sort((a, b) => rank(a) - rank(b))
+      if (!items.length) continue
+      children.push(h(label))
+      for (const it of mode === 'full' ? items : items.slice(0, 4)) {
         children.push(new Paragraph({ spacing: { before: 100, after: 40 }, children: [new TextRun({ text: it.headline, font: FONT, size: 21, bold: true, color: NAVY })] }))
         if (it.what) children.push(new Paragraph({ children: [new TextRun({ text: 'What happened: ', bold: true, font: FONT, size: 20 }), new TextRun({ text: it.what, font: FONT, size: 20 })] }))
         if (mode === 'full' && it.impact) children.push(new Paragraph({ children: [new TextRun({ text: 'Impact: ', bold: true, font: FONT, size: 20 }), new TextRun({ text: it.impact, font: FONT, size: 20 })] }))
-        if (it.source) children.push(p(`Source: ${it.source}${it.source_date ? ' · ' + fmt(it.source_date) : ''}`, { size: 19, color: '6B7280' }))
+        const rel = it.company_ids.map((x) => tax.byId[x]?.name).filter(Boolean).join(', ')
+        children.push(p([rel && `Relevant to: ${rel}`, it.source && `Source: ${it.source}`, it.source_date && fmt(it.source_date)].filter(Boolean).join(' · '), { size: 19, color: '6B7280' }))
       }
     }
   }

@@ -338,8 +338,8 @@ function storyCard(h, v, opts = {}) {
   return `<article class="story ${ab ? 'ab' : ''}" id="hl-${esc(h.id)}">
     <div class="story-top">${companyChips(h.company_ids, h.source_company_label)}${h.lang && h.lang !== 'en' ? `<span class="lang" title="Original-language headline preserved">${LANG[h.lang] || esc(h.lang)}</span>` : ''}${opts.groupChip ? `<span class="chip chip-grey">${esc(GROUP_LABEL[h.group])}</span>` : ''}</div>
     <h3>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(h.headline)}</a>` : esc(h.headline)}</h3>
-    ${h.brief ? `<p><span class="lbl">Brief</span>${esc(h.brief)}</p>` : ''}
-    ${!h.insight ? '' : opts.compact ? `<details class="related"><summary>Insight</summary><div class="insight"><span class="lbl">Insight</span>${esc(h.insight)}</div></details>` : `<div class="insight"><span class="lbl">Insight</span>${esc(h.insight)}</div>`}
+    ${h.brief ? `<p><span class="lbl">Brief</span> ${esc(h.brief)}</p>` : ''}
+    ${!h.insight ? '' : opts.compact ? `<details class="related"><summary>Insight</summary><div class="insight">${esc(h.insight)}</div></details>` : `<div class="insight"><span class="lbl">Insight</span> ${esc(h.insight)}</div>`}
     <div class="story-meta">${h.publisher ? `<span>${esc(h.publisher)}</span>` : ''}${h.article_date ? `<span>${esc(fmtDate(h.article_date))}</span>` : ''}${safeUrl(h.url) ? linkOut(h.url) : ''}${h.source_attachment ? `<a href="/api/attachments/${esc(h.source_attachment)}" target="_blank" rel="noopener">Article file ↗</a>` : ''}</div>
     ${rel.length ? `<details class="related"><summary>Related previous coverage (${rel.length})</summary><ul>${rel.map((r) => `<li><a href="#/daily/${esc(r.edition_id)}/report">${esc(fmtShort(r.edition_date))} edition</a> — ${esc(r.headline)}${r.media ? ` <span class="muted">(${esc(r.media)})</span>` : ''}</li>`).join('')}</ul></details>` : ''}
   </article>`
@@ -376,7 +376,7 @@ function renderDailySummary(view, ed) {
   const m = ed.meta, v = ed.view
   const hs = sortedHighlights(v)
   const wn = digestItems(v.data)
-  const groups = SECTION_ORDER.map((g) => [g, hs.filter((h) => h.group === g), wn.filter((it) => (g === 'other' ? false : wnGroup(it) === g))]).filter(([, l, w]) => l.length || w.length)
+  const groups = SECTION_ORDER.map((g) => [g, hs.filter((h) => h.group === g), []]).filter(([, l]) => l.length)
   view.innerHTML = `${demoBanner(m)}
     <div class="hero"><div><div class="eyebrow">Daily Brief · MMC Group Media Monitoring</div><h1>${esc(fmtDate(m.edition_date, { dow: true }))}</h1>
       <p>Combined news for MMC Group and the Albukhary Group: news supplied by GSC and wider news.</p></div></div>
@@ -390,12 +390,14 @@ function renderDailySummary(view, ed) {
     </div>
     ${groups.map(([g, list, w]) => `<div class="section-title"><h2>${esc(GROUP_LABEL[g])}</h2><span class="chip ${g === 'mmc' ? 'chip-mmc' : g === 'other' || g === 'market' ? 'chip-grey' : 'chip-ab'}">${plural(list.length + w.length, 'story', 'stories')}</span><span class="line"></span></div>
       ${list.length ? `<div class="stories">${list.map((h) => storyCard(h, v, { compact: true })).join('')}</div>` : ''}
-      ${wnBlock(w, { compact: true, limit: 5 })}`).join('')}
+`).join('')}
+    ${wn.length ? `<div class="section-title" id="sec-wn"><h2>Wider News</h2><span class="chip chip-wn">${plural(wn.length, 'item')}</span><span class="line"></span></div>${wnSection(v.data, { compact: true })}` : ''}
     ${v.data.takeaways?.length && S.group === 'all' && !S.company ? `<section class="panel" style="margin-top:1.2rem"><h2>Overall Key Takeaways <span class="chip chip-grey">as supplied by GSC</span></h2><ul class="takeaways">${v.data.takeaways.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}
 `
   wireFilterBar(view)
   $$('[data-jump]', view).forEach((b) => b.addEventListener('click', () => scrollToAnchor(b.dataset.jump)))
   $$('[data-goreport]', view).forEach((b) => b.addEventListener('click', () => { go({ tab: 'report' }) }))
+  wireWn(view, () => renderDailySummary(view, ed))
 }
 
 function mediaTable(rows, clusters, tableKey) {
@@ -436,19 +438,19 @@ function renderDailyReport(view, ed) {
     <section class="panel"><ol class="hl-list">${hs.map((h, i) => `<li><span class="idx">${i + 1}</span><button class="linkish" data-jump="hl-${esc(h.id)}">${esc(h.headline)}</button></li>`).join('') || '<li class="muted">No highlights in this filter.</li>'}</ol></section>
     ${sectionTitle(++n, 'What Has Changed Since the Previous Edition')}
     <section class="panel">${changesPanel(v)}</section>
-    ${showMMC && (by('mmc').length || wnBy('mmc').length || staffView) ? sectionTitle(++n, 'Key Highlights — MMC Group') + (by('mmc').length || !wnBy('mmc').length ? hlBlock(by('mmc')) : '') + wnBlock(wnBy('mmc')) : ''}
+    ${showMMC && (by('mmc').length || staffView) ? sectionTitle(++n, 'Key Highlights — MMC Group') + hlBlock(by('mmc')) : ''}
     ${by('other').length ? sectionTitle('•', 'Other Key Highlights') + hlBlock(by('other')) : ''}
     ${showMMC && (supplied || staffView) ? sectionTitle(++n, 'MMC Group Company Media Coverage') + (supplied ? mediaTable(d.mmc_table, v.clusters.mmc, 'mmc_table') : notSupplied) : ''}
-    ${showAB && (by('drb_hicom').length || wnBy('drb_hicom').length || staffView) ? sectionTitle(++n, 'Key Highlights — DRB-HICOM Group') + (by('drb_hicom').length || !wnBy('drb_hicom').length ? hlBlock(by('drb_hicom')) : '') + wnBlock(wnBy('drb_hicom')) : ''}
-    ${showAB && (by('tradewinds').length || wnBy('tradewinds').length || staffView) ? sectionTitle(++n, 'Key Highlights — Tradewinds Group') + (by('tradewinds').length || !wnBy('tradewinds').length ? hlBlock(by('tradewinds')) : '') + wnBlock(wnBy('tradewinds')) : ''}
-    ${showAB && wnBy('albukhary').length ? sectionTitle(++n, 'Other Albukhary Group') + wnBlock(wnBy('albukhary')) : ''}
+    ${showAB && (by('drb_hicom').length || staffView) ? sectionTitle(++n, 'Key Highlights — DRB-HICOM Group') + hlBlock(by('drb_hicom')) : ''}
+    ${showAB && (by('tradewinds').length || staffView) ? sectionTitle(++n, 'Key Highlights — Tradewinds Group') + hlBlock(by('tradewinds')) : ''}
     ${showAB && (supplied || staffView) ? sectionTitle(++n, 'Other Albukhary Group Media Coverage') + (supplied ? mediaTable(d.others_table, v.clusters.others, 'others_table') : notSupplied) : ''}
     ${supplied || staffView ? sectionTitle(++n, 'Front-Page Business News Highlights') : ''}
     ${!supplied ? (staffView ? notSupplied : '') : d.front_page.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Headline</th><th>Media title</th><th>Attachment</th></tr></thead><tbody>${d.front_page.map((f) => `<tr id="fp-${esc(f.id)}"><td class="nowrap">${esc(fmtShort(f.date))}</td><td>${esc(f.headline)} ${f.lang && f.lang !== 'en' ? `<span class="lang">${LANG[f.lang] || esc(f.lang)}</span>` : ''}</td><td>${esc(f.media)}</td><td>${f.attachment ? `<a href="/api/attachments/${esc(f.attachment)}" target="_blank" rel="noopener">View</a>` : '<span class="muted">Not supplied</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No front-page records.</div>'}
-    ${wnBy('market').length || (d.digest?.watch?.length && S.group === 'all' && !S.company) ? `<div id="sec-wn">${sectionTitle(++n, 'Market, Policy & Other News')}${wnBlock(wnBy('market'))}${d.digest?.watch?.length && S.group === 'all' && !S.company ? `<section class="panel" style="margin-top:.8rem"><h3 style="margin-top:0">Signals and watch items</h3><ol class="takeaways">${d.digest.watch.map((w) => `<li>${esc(w)}</li>`).join('')}</ol></section>` : ''}</div>` : ''}
+    ${wnAll.length || (d.digest?.watch?.length && S.group === 'all' && !S.company) ? `<div id="sec-wn">${sectionTitle(++n, 'Wider News', `<span class="chip chip-wn">${plural(wnAll.length, 'item')}</span>`)}${wnSection(d, { full: true })}${d.digest?.watch?.length && S.group === 'all' && !S.company ? `<section class="panel" style="margin-top:.8rem"><h3 style="margin-top:0">Signals and watch items</h3><ol class="takeaways">${d.digest.watch.map((w) => `<li>${esc(w)}</li>`).join('')}</ol></section>` : ''}</div>` : ''}
     ${d.takeaways?.length ? sectionTitle('•', 'Overall Key Takeaways', '<span class="chip chip-grey">as supplied by GSC</span>') + `<section class="panel"><ul class="takeaways">${d.takeaways.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}`
   wireFilterBar(view)
   $$('[data-jump]', view).forEach((b) => b.addEventListener('click', () => scrollToAnchor(b.dataset.jump)))
+  wireWn(view, () => renderDailyReport(view, ed))
 }
 
 
@@ -482,25 +484,51 @@ function wnGroup(it) {
   for (const g of ['mmc', 'drb_hicom', 'tradewinds', 'albukhary']) if (tops.includes(g)) return g
   return 'market'
 }
+// Industries, Maida Vale style; MMC's industries first.
+const WN_INDUSTRIES = [
+  ['ports', 'Ports & Logistics', /ports|marine|postal|courier|logistic/i],
+  ['energy', 'Energy & Utilities', /energy|power|utilit|water|gas\b|sustainab/i],
+  ['engineering', 'Engineering & Construction', /engineering|construction/i],
+  ['aviation', 'Aviation', /aviation|airport|airline/i],
+  ['property', 'Property', /real estate|property|hospitality|industrial land/i],
+  ['automotive', 'Automotive', /automotive|vehicle/i],
+  ['agri', 'Agribusiness & Food Security', /food|agro|agri|plantation|palm/i],
+  ['finance', 'Financial Services', /financ|bank|insur/i],
+  ['media', 'Media & Technology', /media|broadcast|digital|technolog|telecom/i],
+  ['market', 'Market & Policy', null],
+]
+function wnIndustry(it) {
+  for (const p of it.pillars || []) for (const [k, , re] of WN_INDUSTRIES) if (re && re.test(p)) return k
+  return 'market'
+}
+function wnSorted(items) { return [...items].sort((a, b) => digestRank(a) - digestRank(b)) }
+function wnSection(d, opts = {}) {
+  const all = digestItems(d)
+  if (!all.length && !(opts.full && d.digest?.watch?.length)) return ''
+  const by = Object.fromEntries(WN_INDUSTRIES.map(([k]) => [k, wnSorted(all.filter((it) => wnIndustry(it) === k))]))
+  const sel = S.wnInd && by[S.wnInd]?.length ? S.wnInd : 'all'
+  const chips = `<div class="ind-chips" role="group" aria-label="Filter wider news by industry"><button type="button" data-wnind="all" aria-pressed="${sel === 'all'}">All <b>${all.length}</b></button>${WN_INDUSTRIES.filter(([k]) => by[k].length).map(([k, l]) => `<button type="button" data-wnind="${k}" aria-pressed="${sel === k}">${esc(l)} <b>${by[k].length}</b></button>`).join('')}</div>`
+  const blocks = WN_INDUSTRIES.filter(([k]) => by[k].length && (sel === 'all' || sel === k)).map(([k, l]) => `<div class="ind-block" id="wnind-${k}"><h3 class="ind-h">${esc(l)} <span>${by[k].length}</span></h3>${opts.compact ? wnList(by[k]) : S.mode === 'table' ? wnTable(by[k]) : `<div class="stories">${by[k].map(digestCard).join('')}</div>`}</div>`).join('')
+  return `${chips}${blocks}<p class="tiny muted" style="margin-top:.5rem">${esc(WN_NOTE)}</p>`
+}
+function wnTable(items) {
+  return `<div class="table-wrap"><table class="data"><thead><tr><th>Headline</th><th>Relevant to</th><th>What happened</th><th>Impact</th><th>Source</th></tr></thead><tbody>${items.map((it) => `<tr id="wn-${esc(it.id)}"><td><b>${esc(it.headline)}</b></td><td class="small">${esc(it.company_ids.map(companyName).join(', ') || '—')}</td><td class="small">${esc(it.what)}</td><td class="small">${esc(it.impact)}</td><td class="small">${esc(it.source)}${it.source_date ? ' · ' + esc(fmtShort(it.source_date)) : ''}</td></tr>`).join('')}</tbody></table></div>`
+}
+function wireWn(view, rerender) {
+  $$('[data-wnind]', view).forEach((b) => b.addEventListener('click', () => { S.wnInd = b.dataset.wnind; const y = scrollY; rerender(); scrollTo(0, y) }))
+}
 function wnList(items, limit) {
   const shown = limit ? items.slice(0, limit) : items
-  return `<div class="panel brief-list">${shown.map((it) => `<details class="bl-item" id="wn-${esc(it.id)}"><summary><span class="bl-h">${esc(it.headline)}</span><span class="bl-m"><span class="chip chip-wn">Wider news</span> ${esc(it.company_ids.map(companyName).slice(0, 2).join(' · ') || 'Market & policy')}${it.source ? ' · ' + esc(it.source) : ''}</span></summary>
-    ${it.what ? `<p><span class="lbl">What happened</span>${esc(it.what)}</p>` : ''}${it.impact ? `<div class="insight wn"><span class="lbl">Impact</span>${esc(it.impact)}</div>` : ''}</details>`).join('')}</div>`
-}
-function wnBlock(items, opts = {}) {
-  if (!items.length) return ''
-  const head = `<div class="wn-sub"><span>Wider news</span><span class="tiny muted" title="${esc(WN_NOTE)}">${plural(items.length, 'item')}</span></div>`
-  if (opts.compact) return head + wnList(items, opts.limit) + (opts.limit && items.length > opts.limit ? `<p style="margin:.4rem 0 0"><button class="btn btn-sm" data-goreport="wn">See all ${items.length} in the Full Report →</button></p>` : '')
-  if (S.mode === 'table') return head + `<div class="table-wrap"><table class="data"><thead><tr><th>Headline</th><th>Relevant to</th><th>What happened</th><th>Impact</th><th>Source</th></tr></thead><tbody>${items.map((it) => `<tr id="wn-${esc(it.id)}"><td><b>${esc(it.headline)}</b></td><td class="small">${esc(it.company_ids.map(companyName).join(', ') || '—')}</td><td class="small">${esc(it.what)}</td><td class="small">${esc(it.impact)}</td><td class="small">${esc(it.source)}${it.source_date ? ' · ' + esc(fmtShort(it.source_date)) : ''}</td></tr>`).join('')}</tbody></table></div>`
-  return head + `<div class="stories">${items.map(digestCard).join('')}</div>`
+  return `<div class="panel brief-list">${shown.map((it) => `<details class="bl-item" id="wn-${esc(it.id)}"><summary><span class="bl-h">${esc(it.headline)}</span><span class="bl-m">${it.company_ids.length ? `<span class="dot ${digestRank(it) === 0 ? 'dot-mmc' : 'dot-ab'}"></span> ` : ''}${esc(it.company_ids.map(companyName).slice(0, 2).join(' · ') || 'Market & policy')}${it.source ? ' · ' + esc(it.source) : ''}</span></summary>
+    ${it.what ? `<p><span class="lbl">What happened</span> ${esc(it.what)}</p>` : ''}${it.impact ? `<div class="insight wn"><span class="lbl">Impact</span> ${esc(it.impact)}</div>` : ''}</details>`).join('')}</div>`
 }
 function digestCard(it) {
   const r = digestRank(it)
   return `<article class="story wn ${r === 1 ? 'ab' : r === 2 ? 'neutral' : ''}" id="wn-${esc(it.id)}">
     <div class="story-top"><span class="chip chip-wn">Wider news</span>${it.company_ids.length ? `<span class="tiny muted">Relevant to:</span> ${companyChips(it.company_ids)}` : ''}${it.pillars.map((p) => `<span class="chip chip-grey">${esc(p)}</span>`).join('')}</div>
     <h3>${esc(it.headline)}</h3>
-    ${it.what ? `<p><span class="lbl">What happened</span>${esc(it.what)}</p>` : ''}
-    ${it.impact ? `<div class="insight wn"><span class="lbl">Impact</span>${esc(it.impact)}</div>` : ''}
+    ${it.what ? `<p><span class="lbl">What happened</span> ${esc(it.what)}</p>` : ''}
+    ${it.impact ? `<div class="insight wn"><span class="lbl">Impact</span> ${esc(it.impact)}</div>` : ''}
     <div class="story-meta">${it.source ? `<span>Source: ${esc(it.source)}</span>` : ''}${it.source_date ? `<span>${esc(fmtDate(it.source_date))}</span>` : ''}</div>
   </article>`
 }
@@ -519,9 +547,9 @@ function weeklyItemCard(i) {
   return `<article class="story ${ws}" id="wi-${esc(i.id)}">
     <div class="story-top">${gradeChip(i.grade)}${(i.entities || []).filter((e) => S.companies[e]).slice(0, 5).map((e) => `<span class="chip ${wsOfCompany(e) === 'albukhary' ? 'chip-ab' : 'chip-mmc'}">${esc(companyName(e))}</span>`).join('')}</div>
     <h3>${esc(i.headline)}</h3>
-    <p><span class="lbl">Summary</span>${esc(i.summary)}</p>
-    ${i.impact ? `<div class="insight"><span class="lbl">Near-term impact &amp; strategic implications</span>${esc(i.impact)}</div>` : ''}
-    ${i.regulatory ? `<div class="insight" style="margin-top:.4rem"><span class="lbl">Regulatory / policy changes</span>${esc(i.regulatory)}</div>` : ''}
+    <p><span class="lbl">Summary</span> ${esc(i.summary)}</p>
+    ${i.impact ? `<div class="insight"><span class="lbl">Near-term impact &amp; strategic implications</span> ${esc(i.impact)}</div>` : ''}
+    ${i.regulatory ? `<div class="insight" style="margin-top:.4rem"><span class="lbl">Regulatory / policy changes</span> ${esc(i.regulatory)}</div>` : ''}
     <div class="story-meta"><span>Source: ${esc(i.source || 'not stated')}</span>${safeUrl(i.source_url) ? linkOut(i.source_url, 'Original source') : ''}</div>
   </article>`
 }
