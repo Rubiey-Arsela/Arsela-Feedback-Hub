@@ -59,7 +59,7 @@ The bootstrap admin code works only until a real platform-admin code exists. To 
 MMCB_EMAIL=you@arselaresources.com.au MMCB_ADMIN_CODE=... node scripts/load-gsc.mjs --base http://127.0.0.1:8788 --file seed/local/gsc.txt --dates 2026-12-18,2026-12-17 --publish
 ```
 
-Loading the S1 digest works the same way: `node scripts/load-s1.mjs --base <url> --file seed/local/s1.pdf --publish`. In a cloud session, set `NODE_USE_ENV_PROXY=1` so Node's fetch uses the proxy.
+Loading the wider business news digest works the same way: `node scripts/load-digest.mjs --base <url> --file seed/local/digest.pdf --publish`. In a cloud session, set `NODE_USE_ENV_PROXY=1` so Node's fetch uses the proxy.
 
 Tests (the server must be running; this creates and then revokes throw-away codes):
 

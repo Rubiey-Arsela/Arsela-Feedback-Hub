@@ -11,16 +11,17 @@ import {
   requireSession, sessionCookie, hashCode, allowedDomains, emailDomainOk,
 } from './lib/auth'
 import {
-  dailyView, emptyDaily, emptyWeekly, filterDaily, loadTaxonomy, meta, publishedBody, readerEditions, validateForPublish, weeklyView,
+  dailyView, resolveHighlightGroup, emptyDaily, emptyWeekly, filterDaily, loadTaxonomy, meta, publishedBody, readerEditions, validateForPublish, weeklyView,
   type Taxonomy,
 } from './lib/editions'
 import { ask, buildDocs, recognisedTerms, searchArchive } from './lib/ask'
 import { parseGscReport } from './lib/importer'
-import { parseS1Digest, byArticleDate } from './lib/digest'
+import { parseDigest, byArticleDate } from './lib/digest'
+import { readLink, draftNews, type NewsSource } from './lib/newsReader'
 import { EMBEDDED } from './embedded-static'
 import { detectWeeklyDates, draftBriefInsight, extractWeekly, pdfToLines, pdfToText } from './lib/weeklyPdf'
 import { exportDailyDocx, exportWeeklyDocx } from './lib/export'
-import { normaliseCode, dailyId, deviceFrom, generateAccessCode, nowSql, randomToken, safeJson, sha256Hex, weeklyId } from './lib/util'
+import { b64, normaliseCode, dailyId, deviceFrom, generateAccessCode, nowSql, randomToken, safeJson, sha256Hex, weeklyId } from './lib/util'
 // @ts-ignore — raw HTML imports (Vite)
 import appHtml from './ui/app.html?raw'
 // @ts-ignore
@@ -290,10 +291,76 @@ api.get('/attachments/:id', async (c) => {
   if (!a) return c.json({ ok: false, error: 'not found' }, 404)
   const row = isStaff(s) ? await c.env.DB.prepare('SELECT * FROM editions WHERE id = ?').bind(a.edition_id).first<EditionRow>() : await getReaderEdition(c, a.edition_id)
   if (!row || !s.report_types.includes(row.type)) return c.json({ ok: false, error: 'not found' }, 404)
+  if (!isStaff(s) && row.type === 'daily') {
+    // An article file added with "Add news" opens only for readers who can see that story.
+    const body = publishedBody(row, s, await loadTaxonomy(c.env.DB)) as DailyData | null
+    const linked = await c.env.DB.prepare('SELECT 1 FROM editions WHERE id = ? AND published_data LIKE ?').bind(row.id, `%"source_attachment":"${a.id}"%`).first()
+    if (linked && !(body?.highlights || []).some((h) => h.source_attachment === a.id)) return c.json({ ok: false, error: 'not found' }, 404)
+  }
   const obj = await c.env.R2.get(a.r2_key)
   if (!obj) return c.json({ ok: false, error: 'file missing' }, 404)
   await audit(c.env.DB, s.name, 'attachment_open', a.id, a.name, s.id.slice(0, 12))
   return new Response(obj.body, { headers: { 'Content-Type': a.content_type, 'Content-Disposition': `inline; filename="${a.name.replace(/"/g, '')}"`, 'Cache-Control': 'private, no-store' } })
+})
+
+// ---- Private notes, feedback and highlights
+// A reader sees only their own; admins (view_audit) can also see everyone's and who wrote them.
+const NOTE_KINDS = ['note', 'feedback', 'highlight']
+const NOTE_COLORS = ['yellow', 'green', 'pink', 'blue']
+const noteAdmin = (s: Session) => can(s, 'view_audit')
+const noteOwner = (s: Session) => (s.email || '').toLowerCase()
+
+api.get('/notes', async (c) => {
+  const s = c.get('session')
+  const ed = c.req.query('edition') || ''
+  const all = c.req.query('all') === '1' && noteAdmin(s)
+  if (!ed || !(isStaff(s) || (await getReaderEdition(c, ed)))) return c.json({ ok: true, notes: [] })
+  const q = all
+    ? c.env.DB.prepare('SELECT * FROM reader_notes WHERE edition_id = ? ORDER BY created_at').bind(ed)
+    : c.env.DB.prepare('SELECT * FROM reader_notes WHERE edition_id = ? AND author_email = ? ORDER BY created_at').bind(ed, noteOwner(s))
+  const rows = (await q.all<any>()).results.map((n) => ({ ...n, mine: n.author_email === noteOwner(s), author_email: all ? n.author_email : undefined }))
+  return c.json({ ok: true, notes: rows, can_see_all: noteAdmin(s) })
+})
+
+api.post('/notes', async (c) => {
+  const s = c.get('session')
+  if (!noteOwner(s)) return c.json({ ok: false, error: 'Sign in again with your work email to add notes.' }, 400)
+  const b = await c.req.json<any>().catch(() => ({}))
+  const ed = String(b.edition_id || '')
+  if (!(isStaff(s) ? await c.env.DB.prepare('SELECT 1 FROM editions WHERE id = ?').bind(ed).first() : await getReaderEdition(c, ed))) return c.json({ ok: false, error: 'Edition not found.' }, 404)
+  const kind = NOTE_KINDS.includes(b.kind) ? b.kind : 'note'
+  const body = String(b.body || '').trim().slice(0, 2000)
+  const quote = String(b.quote || '').trim().slice(0, 600)
+  if (kind === 'highlight' ? !quote : !body) return c.json({ ok: false, error: kind === 'highlight' ? 'Select some text to highlight.' : 'Write something first.' }, 400)
+  const n = (await c.env.DB.prepare('SELECT COUNT(*) n FROM reader_notes WHERE author_email = ?').bind(noteOwner(s)).first<{ n: number }>())!.n
+  if (n >= 2000) return c.json({ ok: false, error: 'Note limit reached.' }, 429)
+  const id = crypto.randomUUID()
+  await c.env.DB.prepare('INSERT INTO reader_notes (id, edition_id, kind, anchor, quote, color, body, author_email, author_name) VALUES (?,?,?,?,?,?,?,?,?)')
+    .bind(id, ed, kind, String(b.anchor || '').replace(/[^\w-]/g, '').slice(0, 80), quote, NOTE_COLORS.includes(b.color) ? b.color : 'yellow', body, noteOwner(s), s.name.slice(0, 80)).run()
+  if (kind === 'feedback') await audit(c.env.DB, s.name, 'feedback', ed, body.slice(0, 120), s.id.slice(0, 12))
+  return c.json({ ok: true, id })
+})
+
+api.put('/notes/:id', async (c) => {
+  const s = c.get('session')
+  const n = await c.env.DB.prepare('SELECT * FROM reader_notes WHERE id = ?').bind(c.req.param('id')).first<any>()
+  if (!n || (n.author_email !== noteOwner(s) && !noteAdmin(s))) return c.json({ ok: false, error: 'Not found.' }, 404)
+  const b = await c.req.json<any>().catch(() => ({}))
+  const mine = n.author_email === noteOwner(s)
+  const body = mine && typeof b.body === 'string' ? b.body.trim().slice(0, 2000) : n.body
+  const color = mine && NOTE_COLORS.includes(b.color) ? b.color : n.color
+  const status = noteAdmin(s) && ['open', 'done'].includes(b.status) ? b.status : n.status
+  await c.env.DB.prepare("UPDATE reader_notes SET body = ?, color = ?, status = ?, updated_at = datetime('now') WHERE id = ?").bind(body, color, status, n.id).run()
+  return c.json({ ok: true })
+})
+
+api.delete('/notes/:id', async (c) => {
+  const s = c.get('session')
+  const n = await c.env.DB.prepare('SELECT * FROM reader_notes WHERE id = ?').bind(c.req.param('id')).first<any>()
+  if (!n || (n.author_email !== noteOwner(s) && !noteAdmin(s))) return c.json({ ok: false, error: 'Not found.' }, 404)
+  await c.env.DB.prepare('DELETE FROM reader_notes WHERE id = ?').bind(n.id).run()
+  if (n.author_email !== noteOwner(s)) await audit(c.env.DB, s.name, 'note_delete_admin', n.edition_id, `${n.kind} by ${n.author_name}`, s.id.slice(0, 12))
+  return c.json({ ok: true })
 })
 
 // =================================================================== admin
@@ -466,7 +533,7 @@ admin.post('/daily/import-file', async (c) => {
   return importDaily(c, text, { edition_date: String(form!.get('edition_date') || ''), mode: String(form!.get('mode') || 'preview'), replace: form!.get('replace') === 'true' }, sourceFile)
 })
 
-// ---- S1 Daily News digest (AI-compiled; stored separately from GSC content)
+// ---- Wider business news digest (AI-compiled; stored separately from GSC content)
 admin.post('/daily/digest', async (c) => {
   const s = c.get('session')
   if (!canEdit(s, 'daily')) return c.json({ ok: false, error: 'Requires a daily editor role.' }, 403)
@@ -485,7 +552,7 @@ admin.post('/daily/digest', async (c) => {
     mode = b.mode || 'preview'
   }
   const tax = await loadTaxonomy(c.env.DB)
-  const raw = parseS1Digest(text, tax)
+  const raw = parseDigest(text, tax)
   const parsed = byArticleDate(raw)
   // Every date the file touches: day headings (which may lose their articles to an earlier
   // date) and article dates. A Brief left with no articles has its old section removed.
@@ -565,6 +632,122 @@ admin.post('/attachments', async (c) => {
   await c.env.DB.prepare('INSERT INTO attachments (id, edition_id, name, content_type, size, r2_key, uploaded_by) VALUES (?,?,?,?,?,?,?)').bind(id, editionId, file.name.slice(0, 120), file.type, file.size, key, s.name).run()
   await audit(c.env.DB, s.name, 'attachment_upload', editionId, file.name, s.id.slice(0, 12))
   return c.json({ ok: true, id })
+})
+
+// ---- Add one news item: read a link / PDF / screenshot / pasted text and draft a highlight
+admin.post('/daily/news/read', async (c) => {
+  const s = c.get('session')
+  if (!canEdit(s, 'daily')) return c.json({ ok: false, error: 'Requires a daily editor role.' }, 403)
+  const form = await c.req.formData().catch(() => null)
+  if (!form) return c.json({ ok: false, error: 'Nothing was sent.' }, 400)
+  const url = String(form.get('url') || '').trim()
+  const pasted = String(form.get('text') || '').trim().slice(0, 60_000)
+  const file = form.get('file') as File | null
+  let src: NewsSource
+  try {
+    if (file && typeof file !== 'string' && file.size) {
+      if (file.size > 15 * 1024 * 1024) return c.json({ ok: false, error: 'File too large (15 MB max).' }, 413)
+      const buf = await file.arrayBuffer()
+      if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
+        src = { kind: 'pdf', url: '', title: '', publisher: '', date: '', text: (await pdfToLines(buf)).text }
+      } else if (/^image\/(png|jpeg|webp)$/.test(file.type)) {
+        if (file.size > 6 * 1024 * 1024) return c.json({ ok: false, error: 'Screenshot too large (6 MB max). Crop it to the article.' }, 413)
+        src = { kind: 'screenshot', url: '', title: '', publisher: '', date: '', text: '', image: { b64: b64(buf), type: file.type } }
+      } else return c.json({ ok: false, error: 'Upload a PDF, PNG, JPG or WebP file.' }, 400)
+    } else if (url) src = await readLink(url)
+    else if (pasted) src = { kind: 'text', url: '', title: '', publisher: '', date: '', text: pasted }
+    else return c.json({ ok: false, error: 'Paste a link or article text, or choose a file.' }, 400)
+    const tax = await loadTaxonomy(c.env.DB)
+    const draft = await draftNews(c.env, src, tax)
+    if (url && src.kind !== 'link') draft.url = url
+    await audit(c.env.DB, s.name, 'news_read', '', `${src.kind}: ${draft.headline.slice(0, 80)}`, s.id.slice(0, 12))
+    return c.json({ ok: true, draft })
+  } catch (e) { return c.json({ ok: false, error: (e as Error).message || 'The article could not be read.' }, 422) }
+})
+
+admin.post('/daily/news/add', async (c) => {
+  const s = c.get('session')
+  if (!canEdit(s, 'daily')) return c.json({ ok: false, error: 'Requires a daily editor role.' }, 403)
+  const form = await c.req.formData().catch(() => null)
+  const b = safeJson<any>(String(form?.get('item') || ''), null)
+  if (!b) return c.json({ ok: false, error: 'Nothing was sent.' }, 400)
+  const str = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '')
+  const date = str(b.article_date, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return c.json({ ok: false, error: 'Enter the article date.' }, 400)
+  const headline = str(b.headline, 300), brief = str(b.brief, 1500)
+  if (!headline || !brief) return c.json({ ok: false, error: 'A headline and a Brief are required.' }, 400)
+  if (!b.reviewed) return c.json({ ok: false, error: 'Tick the box to confirm you have checked the draft against the article.' }, 400)
+  // The article goes into the Brief of its own date — never into another day's Brief.
+  const row = await c.env.DB.prepare('SELECT * FROM editions WHERE id = ?').bind(dailyId(date)).first<EditionRow>()
+  if (!row) return c.json({ ok: false, error: `There is no Daily Brief for ${date}. Articles go into the Brief of the same date.` }, 404)
+  const tax = await loadTaxonomy(c.env.DB)
+  const company_ids = (Array.isArray(b.company_ids) ? b.company_ids : []).filter((id: string) => tax.byId[id] && tax.byId[id].group !== 'external').slice(0, 6)
+  const groups = ['mmc', 'drb_hicom', 'tradewinds', 'other']
+  const data = safeJson<DailyData>(row.data, emptyDaily())
+  data.highlights = data.highlights || []
+  const id = `n${Date.now().toString(36)}`
+  let attachment: string | null = null
+  const file = form!.get('file') as File | null
+  if (file && typeof file !== 'string' && file.size && file.size <= 15 * 1024 * 1024 && /^(application\/pdf|image\/(png|jpeg|webp))$/.test(file.type)) {
+    attachment = crypto.randomUUID()
+    const key = `attachments/${row.id}/${attachment}`
+    await c.env.R2.put(key, await file.arrayBuffer(), { httpMetadata: { contentType: file.type } })
+    await c.env.DB.prepare('INSERT INTO attachments (id, edition_id, name, content_type, size, r2_key, uploaded_by) VALUES (?,?,?,?,?,?,?)').bind(attachment, row.id, file.name.slice(0, 120) || 'article', file.type, file.size, key, s.name).run()
+  }
+  const h = {
+    id, group: (groups.includes(b.group) ? b.group : resolveHighlightGroup({ group: 'other', company_ids } as any, tax)) as any,
+    headline, lang: ['en', 'ms', 'zh'].includes(b.lang) ? b.lang : 'en', brief, insight: str(b.insight, 1000),
+    publisher: str(b.publisher, 120), article_date: date, url: /^https?:\/\//.test(str(b.url, 1000)) ? str(b.url, 1000) : '',
+    company_ids, source_company_label: company_ids.map((x: string) => tax.byId[x].name).join(', '),
+    ai_draft: !!b.ai_draft, ai_reviewed: true, added_by: s.name, source_attachment: attachment,
+  }
+  data.highlights.push(h as any)
+  const version = await writeWorking(c, row, data, 'add_news', `Added "${headline.slice(0, 80)}"${b.ai_draft ? ' (AI-assisted draft, checked by ' + s.name + ')' : ''}`)
+  return c.json({ ok: true, edition_id: row.id, version, highlight_id: id })
+})
+
+admin.post('/daily/:id/highlight/:hid/remove', async (c) => {
+  const r = await editableRow(c, c.req.param('id'))
+  if (r.error) return r.error
+  if (!canEdit(c.get('session'), 'daily') || r.row!.type !== 'daily') return c.json({ ok: false, error: 'Requires a daily editor role.' }, 403)
+  const data = safeJson<DailyData>(r.row!.data, emptyDaily())
+  const h = (data.highlights || []).find((x) => x.id === c.req.param('hid'))
+  if (!h) return c.json({ ok: false, error: 'Highlight not found.' }, 404)
+  data.highlights = data.highlights.filter((x) => x !== h)
+  const version = await writeWorking(c, r.row!, data, 'remove_highlight', `Removed "${h.headline.slice(0, 80)}"`)
+  return c.json({ ok: true, version })
+})
+
+admin.get('/notes', async (c) => {
+  const s = c.get('session')
+  if (!noteAdmin(s)) return c.json({ ok: false, error: 'Admins only.' }, 403)
+  const kind = c.req.query('kind') || ''
+  const rows = (await c.env.DB.prepare(`SELECT n.*, e.edition_date, e.type FROM reader_notes n LEFT JOIN editions e ON e.id = n.edition_id ${NOTE_KINDS.includes(kind) ? 'WHERE n.kind = ?' : ''} ORDER BY n.created_at DESC LIMIT 500`).bind(...(NOTE_KINDS.includes(kind) ? [kind] : [])).all()).results
+  return c.json({ ok: true, notes: rows })
+})
+
+// ---- Macro indicators: editors add published values (never calculated or estimated)
+admin.put('/indicators', async (c) => {
+  const s = c.get('session')
+  if (!(canEdit(s, 'daily') || canEdit(s, 'weekly'))) return c.json({ ok: false, error: 'Editor role required.' }, 403)
+  const b = await c.req.json<any>().catch(() => null)
+  if (!Array.isArray(b?.indicators)) return c.json({ ok: false, error: 'Nothing to save.' }, 400)
+  const clean: Indicator[] = []
+  for (const i of b.indicators.slice(0, 40)) {
+    const id = String(i.id || '').replace(/[^a-z0-9_]/gi, '').slice(0, 40)
+    const label = String(i.label || '').trim().slice(0, 80)
+    if (!id || !label) return c.json({ ok: false, error: 'Every indicator needs a name.' }, 400)
+    const series = (Array.isArray(i.series) ? i.series : [])
+      .filter((p: any) => /^\d{4}-\d{2}-\d{2}$/.test(p?.date) && Number.isFinite(+p?.value) && String(p.value).trim() !== '')
+      .map((p: any) => ({ date: p.date, value: +p.value, ...(p.display ? { display: String(p.display).slice(0, 80) } : {}) }))
+      .sort((a: any, z: any) => a.date.localeCompare(z.date))
+    const dates = new Set(series.map((p: any) => p.date))
+    if (dates.size !== series.length) return c.json({ ok: false, error: `${label}: two values share a date.` }, 400)
+    clean.push({ id, label, unit: String(i.unit || '').slice(0, 20), direction_bad: ['up', 'down'].includes(i.direction_bad) ? i.direction_bad : '', series: series.slice(-104), note: String(i.note || '').slice(0, 400), source: String(i.source || '').slice(0, 160), group: String(i.group || '').slice(0, 40) } as Indicator)
+  }
+  await c.env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('macro_indicators', ?)").bind(JSON.stringify(clean)).run()
+  await audit(c.env.DB, s.name, 'indicators_update', '', `${clean.length} indicators`, s.id.slice(0, 12))
+  return c.json({ ok: true, count: clean.length })
 })
 
 admin.post('/ai/draft', async (c) => {

@@ -1,4 +1,4 @@
-// Parser for the "S1 Daily News" digest: an AI-compiled (ChatGPT) daily news
+// Parser for the wider business news digest: an AI-compiled daily news
 // digest relevant to MMC Group and Albukhary Group businesses. It is a separate
 // source from GSC's media monitoring and is always labelled as AI-compiled.
 // Items keep the digest's own wording; nothing is rewritten or added.
@@ -20,7 +20,7 @@ export interface DigestParse {
   stats: { days: number; items: number }
 }
 
-export function parseS1Digest(raw: string, tax: Taxonomy): DigestParse {
+export function parseDigest(raw: string, tax: Taxonomy): DigestParse {
   const flags: DigestParse['flags'] = []
   const lines = raw.replace(/\r\n?/g, '\n').split('\n')
     .filter((l) => !/chatgpt\.com\/space|^\s*Page \d+ of \d+\s*$/i.test(l) && !/^S1 Daily News - ChatGPT/.test(l.trim()))
@@ -99,7 +99,7 @@ export function parseS1Digest(raw: string, tax: Taxonomy): DigestParse {
       }
       if (n === (item ? item.n + 1 : day.digest.items.length + 1)) {
         closeItem(); introDone = true; titleOpen = true; skipDupTitle = false
-        item = { id: `s1-${day.date}-${n}`, n, headline: nm[2], pillars: [], what: '', impact: '', source: '', source_date: '', company_ids: [], _pillars: '' }
+        item = { id: `wn-${day.date}-${n}`, n, headline: nm[2], pillars: [], what: '', impact: '', source: '', source_date: '', company_ids: [], _pillars: '' }
         continue
       }
     }

@@ -17,7 +17,14 @@ const fmtDate = (iso, opt = {}) => {
   return `${opt.dow ? DOW[d.getUTCDay()] + ', ' : ''}${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${opt.noYear ? '' : ' ' + d.getUTCFullYear()}`
 }
 const fmtShort = (iso) => fmtDate(iso, { noYear: true })
-const fmtTs = (ts) => (ts ? `${fmtDate(ts.slice(0, 10))}, ${ts.slice(11, 16)} UTC` : '')
+// Stored times are UTC; readers are in Malaysia (UTC+8, no daylight saving).
+const fmtTs = (ts) => {
+  if (!ts) return ''
+  const d = new Date(ts.replace(' ', 'T') + (/[zZ+]/.test(ts.slice(10)) ? '' : 'Z'))
+  if (isNaN(d)) return ts
+  const k = new Date(d.getTime() + 8 * 3600_000).toISOString()
+  return `${fmtDate(k.slice(0, 10))}, ${k.slice(11, 16)} MYT`
+}
 const plural = (n, w, p) => `${n} ${n === 1 ? w : p || w + 's'}`
 const isLicensed = (u) => /isentia\.(asia|com)/i.test(u || '')
 const LANG = { en: 'EN', ms: 'BM', zh: '中文', ta: 'TA' }
@@ -77,9 +84,10 @@ const S = {
 }
 const TABS = [
   ['summary', 'Executive Summary'], ['report', 'Full Report'], ['ask', 'Ask'], ['trends', 'Trends'],
-  ['indicators', 'Macro Indicators', 'weekly'], ['archive', 'Search Archive'], ['watchlist', 'Watchlist', 'weekly'], ['admin', 'Admin', 'staff'],
+  ['indicators', 'Macro Indicators'], ['archive', 'Search Archive'], ['watchlist', 'Watchlist', 'weekly'], ['admin', 'Admin', 'staff'],
 ]
-const GROUP_LABEL = { mmc: 'A. MMC Group', other: 'Other key highlights', drb_hicom: 'B. DRB-HICOM Group', tradewinds: 'C. Tradewinds Group' }
+const GROUP_LABEL = { mmc: 'A. MMC Group', other: 'Other key highlights', drb_hicom: 'B. DRB-HICOM Group', tradewinds: 'C. Tradewinds Group', albukhary: 'D. Other Albukhary Group', market: 'Market, Policy & Other News' }
+const SECTION_ORDER = ['mmc', 'other', 'drb_hicom', 'tradewinds', 'albukhary', 'market']
 const GROUP_ORDER = ['mmc', 'other', 'drb_hicom', 'tradewinds']
 const isStaff = () => S.me && S.me.permissions.includes('admin_area')
 const can = (p) => S.me && S.me.permissions.includes(p)
@@ -134,7 +142,7 @@ async function boot() {
   $('#userName').textContent = me.name
   $$('#productSwitch button').forEach((btn) => {
     if (!me.report_types.includes(btn.dataset.product)) btn.classList.add('hidden')
-    btn.addEventListener('click', () => { if (S.product !== btn.dataset.product) { S.cache.trends = null; go({ product: btn.dataset.product, editionId: defaultEdition(btn.dataset.product), tab: ['indicators', 'watchlist'].includes(S.tab) ? 'summary' : S.tab }) } })
+    btn.addEventListener('click', () => { if (S.product !== btn.dataset.product) { S.cache.trends = null; go({ product: btn.dataset.product, editionId: defaultEdition(btn.dataset.product), tab: ['watchlist'].includes(S.tab) ? 'summary' : S.tab }) } })
   })
   if (me.report_types.length < 2) $('#productSwitch').classList.add('hidden')
   $('#logoutBtn').addEventListener('click', async () => { await api('/api/logout', { method: 'POST', allowError: true }); location.href = '/login' })
@@ -161,6 +169,7 @@ async function render() {
   track('view_tab', S.tab)
   const fn = { summary: renderSummary, report: renderReport, ask: renderAsk, trends: renderTrends, indicators: renderIndicators, archive: renderArchive, watchlist: renderWatchlist, admin: renderAdmin }[S.tab]
   try { await fn(view, ed) } catch (e) { console.error(e); view.innerHTML = `<div class="banner banner-err">Could not display this view: ${esc(e.message)}</div>` }
+  notesLayer(view, ed).catch((e) => console.error(e))
 }
 
 function renderTabs() {
@@ -195,16 +204,18 @@ function renderEditionBar(ed) {
   }
   bar.innerHTML = `${nav}
     ${m ? `<div class="row">${statusChips(m)}</div>
-    <div class="ed-meta"><span>Prepared by <b>${esc(m.owner === 'GSC' ? 'Group Strategic Communications (GSC)' : m.owner)}</b></span>
+    <div class="ed-meta"><span>${m.type === 'daily' ? 'Combined news: <b>supplied by GSC</b> and <b>wider business news</b>' : `Prepared by <b>${esc(m.owner)}</b>`}</span>
       ${m.period_start ? `<span>Coverage <b>${esc(fmtShort(m.period_start))} – ${esc(fmtDate(m.period_end))}</b></span>` : ''}
       ${m.published_at ? `<span class="hide-sm">Published <b>${esc(fmtTs(m.published_at))}</b></span>` : ''}</div>` : ''}
     <span class="spacer"></span>
+    ${m && m.type === 'daily' && can('daily_edit') ? `<button class="btn btn-sm btn-primary no-print" id="addNewsBtn">+ Add news</button>` : ''}
     ${m && !m.placeholder ? `<div class="row no-print"><button class="btn btn-sm" id="shareBtn" data-pop>Share ▾</button><button class="btn btn-sm" id="exportBtn" data-pop>Export ▾</button></div>` : ''}`
   $('#edPrev')?.addEventListener('click', () => go({ editionId: older.id }))
   $('#edNext')?.addEventListener('click', () => go({ editionId: newer.id }))
   $('#edSel')?.addEventListener('change', (e) => go({ editionId: e.target.value }))
   $('#edCal')?.addEventListener('click', (e) => openCalendar(e.currentTarget, m ? m.edition_date : list[0].edition_date))
   $('#shareBtn')?.addEventListener('click', (e) => openShare(e.currentTarget, m))
+  $('#addNewsBtn')?.addEventListener('click', () => openAddNews(m.edition_date))
   $('#exportBtn')?.addEventListener('click', (e) => openExport(e.currentTarget, m))
 }
 
@@ -327,9 +338,9 @@ function storyCard(h, v, opts = {}) {
   return `<article class="story ${ab ? 'ab' : ''}" id="hl-${esc(h.id)}">
     <div class="story-top">${companyChips(h.company_ids, h.source_company_label)}${h.lang && h.lang !== 'en' ? `<span class="lang" title="Original-language headline preserved">${LANG[h.lang] || esc(h.lang)}</span>` : ''}${opts.groupChip ? `<span class="chip chip-grey">${esc(GROUP_LABEL[h.group])}</span>` : ''}</div>
     <h3>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(h.headline)}</a>` : esc(h.headline)}</h3>
-    ${h.brief ? `<p><span class="lbl">Brief</span>${esc(h.brief)}</p>` : '<p class="muted small">Brief not supplied.</p>'}
-    ${opts.compact ? `<details class="related"><summary>Insight</summary><div class="insight"><span class="lbl">Insight</span>${esc(h.insight || 'Not supplied.')}</div></details>` : `<div class="insight"><span class="lbl">Insight</span>${esc(h.insight || 'Not supplied.')}</div>`}
-    <div class="story-meta"><span>${h.publisher ? esc(h.publisher) : 'Publisher not stated'}</span><span>Article date: ${h.article_date ? esc(fmtDate(h.article_date)) : 'not stated'}</span>${linkOut(h.url)}</div>
+    ${h.brief ? `<p><span class="lbl">Brief</span>${esc(h.brief)}</p>` : ''}
+    ${!h.insight ? '' : opts.compact ? `<details class="related"><summary>Insight</summary><div class="insight"><span class="lbl">Insight</span>${esc(h.insight)}</div></details>` : `<div class="insight"><span class="lbl">Insight</span>${esc(h.insight)}</div>`}
+    <div class="story-meta">${h.publisher ? `<span>${esc(h.publisher)}</span>` : ''}${h.article_date ? `<span>${esc(fmtDate(h.article_date))}</span>` : ''}${safeUrl(h.url) ? linkOut(h.url) : ''}${h.source_attachment ? `<a href="/api/attachments/${esc(h.source_attachment)}" target="_blank" rel="noopener">Article file ↗</a>` : ''}</div>
     ${rel.length ? `<details class="related"><summary>Related previous coverage (${rel.length})</summary><ul>${rel.map((r) => `<li><a href="#/daily/${esc(r.edition_id)}/report">${esc(fmtShort(r.edition_date))} edition</a> — ${esc(r.headline)}${r.media ? ` <span class="muted">(${esc(r.media)})</span>` : ''}</li>`).join('')}</ul></details>` : ''}
   </article>`
 }
@@ -351,11 +362,12 @@ function dailyKpis(v) {
   const hs = d.highlights.filter(hlVisible)
   const mmc = hs.filter((h) => h.group === 'mmc' || (h.group === 'other' && !h.company_ids.some((c) => wsOfCompany(c) === 'albukhary'))).length
   const supplied = d.tables_supplied !== false
+  const wnI = digestItems(d), wnMmc = wnI.filter((it) => wnGroup(it) === 'mmc').length, wnAb = wnI.filter((it) => ['drb_hicom', 'tradewinds', 'albukhary'].includes(wnGroup(it))).length
   return `<div class="kpis">
-    <div class="kpi"><div class="v">${hs.length}</div><div class="l">Key highlights</div><div class="s">in current filter</div></div>
-    <div class="kpi"><div class="v"><span class="dot dot-mmc"></span> ${mmc}</div><div class="l">MMC Group</div></div>
-    <div class="kpi"><div class="v"><span class="dot dot-ab"></span> ${hs.length - mmc}</div><div class="l">Albukhary Group</div></div>
-    <div class="kpi"><div class="v">${supplied ? st.source_records : '<span class="na">Not supplied</span>'}</div><div class="l">Media records</div><div class="s">${supplied ? `${st.unique_stories} unique stories` : 'no media tables in this report'}</div></div>
+    <div class="kpi"><div class="v">${hs.length}</div><div class="l">GSC key highlights</div><div class="s">in current filter</div></div>
+    <div class="kpi"><div class="v"><span class="dot dot-mmc"></span> ${mmc + wnMmc}</div><div class="l">MMC Group stories</div><div class="s">${mmc} GSC · ${wnMmc} wider news</div></div>
+    <div class="kpi"><div class="v"><span class="dot dot-ab"></span> ${hs.length - mmc + wnAb}</div><div class="l">Albukhary Group stories</div><div class="s">${hs.length - mmc} GSC · ${wnAb} wider news</div></div>
+    ${supplied ? `<div class="kpi"><div class="v">${st.source_records}</div><div class="l">Media records</div><div class="s">${st.unique_stories} unique stories</div></div>` : d.digest?.items?.length ? `<div class="kpi"><div class="v">${digestItems(d).length}</div><div class="l">Wider business news</div><div class="s">AI-compiled, sorted into the sections below</div></div>` : ''}
     <div class="kpi"><div class="v">${v.changes.previous ? st.new_stories : '—'}</div><div class="l">New stories</div><div class="s">${v.changes.previous ? `${st.continuing_stories} continuing` : 'no earlier edition'}</div></div>
   </div>`
 }
@@ -363,10 +375,11 @@ function dailyKpis(v) {
 function renderDailySummary(view, ed) {
   const m = ed.meta, v = ed.view
   const hs = sortedHighlights(v)
-  const groups = GROUP_ORDER.map((g) => [g, hs.filter((h) => h.group === g)]).filter(([, l]) => l.length)
+  const wn = digestItems(v.data)
+  const groups = SECTION_ORDER.map((g) => [g, hs.filter((h) => h.group === g), wn.filter((it) => (g === 'other' ? false : wnGroup(it) === g))]).filter(([, l, w]) => l.length || w.length)
   view.innerHTML = `${demoBanner(m)}
     <div class="hero"><div><div class="eyebrow">Daily Brief · MMC Group Media Monitoring</div><h1>${esc(fmtDate(m.edition_date, { dow: true }))}</h1>
-      <p>Key media coverage for MMC Group and the Albukhary Group, prepared by GSC.</p></div></div>
+      <p>Combined news for MMC Group and the Albukhary Group: news supplied by GSC and wider business news.</p></div></div>
     ${filterBar()}
     <div style="margin-top:1rem">${dailyKpis(v)}</div>
     <div class="grid g-side" style="margin-top:1rem">
@@ -375,13 +388,14 @@ function renderDailySummary(view, ed) {
       </section>
       <section class="panel"><h2>What has changed since the previous edition</h2>${changesPanel(v)}</section>
     </div>
-    ${groups.map(([g, list]) => `<div class="section-title"><h2>${esc(GROUP_LABEL[g])}</h2><span class="chip ${g === 'mmc' ? 'chip-mmc' : g === 'other' ? 'chip-grey' : 'chip-ab'}">${plural(list.length, 'story', 'stories')}</span><span class="line"></span></div>
-      <div class="stories">${list.map((h) => storyCard(h, v, { compact: true })).join('')}</div>`).join('')}
+    ${groups.map(([g, list, w]) => `<div class="section-title"><h2>${esc(GROUP_LABEL[g])}</h2><span class="chip ${g === 'mmc' ? 'chip-mmc' : g === 'other' || g === 'market' ? 'chip-grey' : 'chip-ab'}">${plural(list.length + w.length, 'story', 'stories')}</span><span class="line"></span></div>
+      ${list.length ? `<div class="stories">${list.map((h) => storyCard(h, v, { compact: true })).join('')}</div>` : ''}
+      ${wnBlock(w, { compact: true, limit: 5 })}`).join('')}
     ${v.data.takeaways?.length && S.group === 'all' && !S.company ? `<section class="panel" style="margin-top:1.2rem"><h2>Overall Key Takeaways <span class="chip chip-grey">as supplied by GSC</span></h2><ul class="takeaways">${v.data.takeaways.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}
-    ${digestSection(v.data, 0, { limit: 6 })}`
+`
   wireFilterBar(view)
   $$('[data-jump]', view).forEach((b) => b.addEventListener('click', () => scrollToAnchor(b.dataset.jump)))
-  $$('[data-goreport]', view).forEach((b) => b.addEventListener('click', () => { go({ tab: 'report' }); scrollToAnchor('sec-s1') }))
+  $$('[data-goreport]', view).forEach((b) => b.addEventListener('click', () => { go({ tab: 'report' }) }))
 }
 
 function mediaTable(rows, clusters, tableKey) {
@@ -402,6 +416,8 @@ function renderDailyReport(view, ed) {
   const m = ed.meta, v = ed.view, d = v.data
   const hs = sortedHighlights(v)
   const by = (g) => hs.filter((h) => h.group === g)
+  const wnAll = digestItems(d)
+  const wnBy = (g) => wnAll.filter((it) => wnGroup(it) === g)
   const supplied = d.tables_supplied !== false
   const hlBlock = (list) => {
     if (!list.length) return '<div class="empty">No highlights in this section for the current filter.</div>'
@@ -409,7 +425,8 @@ function renderDailyReport(view, ed) {
     if (S.mode === 'wording') return `<div class="wording">${list.map((h, i) => `<div id="hl-${esc(h.id)}"><h3>${i + 1}. ${safeUrl(h.url) ? `<a href="${esc(h.url)}" target="_blank" rel="noopener noreferrer">${esc(h.headline)}</a>` : esc(h.headline)}</h3><p><b>Brief:</b> ${esc(h.brief)}</p><p><b>Insight:</b> ${esc(h.insight)}</p></div>`).join('')}</div>`
     return `<div class="stories">${list.map((h) => storyCard(h, v)).join('')}</div>`
   }
-  const notSupplied = '<div class="empty">Not supplied in this report. This is not a zero-coverage day — this section was not included in the source report.</div>'
+  const notSupplied = '<div class="empty">Not supplied in this report. This is not a zero-coverage day — this section was not included in the source report. <span class="tiny">(Shown to editors only.)</span></div>'
+  const staffView = can('admin_area')
   const showMMC = S.group !== 'albukhary', showAB = S.group !== 'mmc'
   let n = 0
   view.innerHTML = `${demoBanner(m)}
@@ -419,23 +436,24 @@ function renderDailyReport(view, ed) {
     <section class="panel"><ol class="hl-list">${hs.map((h, i) => `<li><span class="idx">${i + 1}</span><button class="linkish" data-jump="hl-${esc(h.id)}">${esc(h.headline)}</button></li>`).join('') || '<li class="muted">No highlights in this filter.</li>'}</ol></section>
     ${sectionTitle(++n, 'What Has Changed Since the Previous Edition')}
     <section class="panel">${changesPanel(v)}</section>
-    ${showMMC ? sectionTitle(++n, 'Key Highlights — MMC Group') + hlBlock(by('mmc')) : ''}
+    ${showMMC && (by('mmc').length || wnBy('mmc').length || staffView) ? sectionTitle(++n, 'Key Highlights — MMC Group') + (by('mmc').length || !wnBy('mmc').length ? hlBlock(by('mmc')) : '') + wnBlock(wnBy('mmc')) : ''}
     ${by('other').length ? sectionTitle('•', 'Other Key Highlights') + hlBlock(by('other')) : ''}
-    ${showMMC ? sectionTitle(++n, 'MMC Group Company Media Coverage') + (supplied ? mediaTable(d.mmc_table, v.clusters.mmc, 'mmc_table') : notSupplied) : ''}
-    ${showAB ? sectionTitle(++n, 'Key Highlights — DRB-HICOM Group') + hlBlock(by('drb_hicom')) : ''}
-    ${showAB ? sectionTitle(++n, 'Key Highlights — Tradewinds Group') + hlBlock(by('tradewinds')) : ''}
-    ${showAB ? sectionTitle(++n, 'Other Albukhary Group Media Coverage') + (supplied ? mediaTable(d.others_table, v.clusters.others, 'others_table') : notSupplied) : ''}
-    ${sectionTitle(++n, 'Front-Page Business News Highlights')}
-    ${!supplied ? notSupplied : d.front_page.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Headline</th><th>Media title</th><th>Attachment</th></tr></thead><tbody>${d.front_page.map((f) => `<tr id="fp-${esc(f.id)}"><td class="nowrap">${esc(fmtShort(f.date))}</td><td>${esc(f.headline)} ${f.lang && f.lang !== 'en' ? `<span class="lang">${LANG[f.lang] || esc(f.lang)}</span>` : ''}</td><td>${esc(f.media)}</td><td>${f.attachment ? `<a href="/api/attachments/${esc(f.attachment)}" target="_blank" rel="noopener">View</a>` : '<span class="muted">Not supplied</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No front-page records.</div>'}
-    <div id="sec-s1">${digestSection(d, d.digest?.items?.length ? ++n : 0)}</div>
+    ${showMMC && (supplied || staffView) ? sectionTitle(++n, 'MMC Group Company Media Coverage') + (supplied ? mediaTable(d.mmc_table, v.clusters.mmc, 'mmc_table') : notSupplied) : ''}
+    ${showAB && (by('drb_hicom').length || wnBy('drb_hicom').length || staffView) ? sectionTitle(++n, 'Key Highlights — DRB-HICOM Group') + (by('drb_hicom').length || !wnBy('drb_hicom').length ? hlBlock(by('drb_hicom')) : '') + wnBlock(wnBy('drb_hicom')) : ''}
+    ${showAB && (by('tradewinds').length || wnBy('tradewinds').length || staffView) ? sectionTitle(++n, 'Key Highlights — Tradewinds Group') + (by('tradewinds').length || !wnBy('tradewinds').length ? hlBlock(by('tradewinds')) : '') + wnBlock(wnBy('tradewinds')) : ''}
+    ${showAB && wnBy('albukhary').length ? sectionTitle(++n, 'Other Albukhary Group') + wnBlock(wnBy('albukhary')) : ''}
+    ${showAB && (supplied || staffView) ? sectionTitle(++n, 'Other Albukhary Group Media Coverage') + (supplied ? mediaTable(d.others_table, v.clusters.others, 'others_table') : notSupplied) : ''}
+    ${supplied || staffView ? sectionTitle(++n, 'Front-Page Business News Highlights') : ''}
+    ${!supplied ? (staffView ? notSupplied : '') : d.front_page.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Headline</th><th>Media title</th><th>Attachment</th></tr></thead><tbody>${d.front_page.map((f) => `<tr id="fp-${esc(f.id)}"><td class="nowrap">${esc(fmtShort(f.date))}</td><td>${esc(f.headline)} ${f.lang && f.lang !== 'en' ? `<span class="lang">${LANG[f.lang] || esc(f.lang)}</span>` : ''}</td><td>${esc(f.media)}</td><td>${f.attachment ? `<a href="/api/attachments/${esc(f.attachment)}" target="_blank" rel="noopener">View</a>` : '<span class="muted">Not supplied</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No front-page records.</div>'}
+    ${wnBy('market').length || (d.digest?.watch?.length && S.group === 'all' && !S.company) ? `<div id="sec-wn">${sectionTitle(++n, 'Market, Policy & Other News')}${wnBlock(wnBy('market'))}${d.digest?.watch?.length && S.group === 'all' && !S.company ? `<section class="panel" style="margin-top:.8rem"><h3 style="margin-top:0">Signals and watch items <span class="chip chip-ai">AI-compiled</span></h3><ol class="takeaways">${d.digest.watch.map((w) => `<li>${esc(w)}</li>`).join('')}</ol></section>` : ''}</div>` : ''}
     ${d.takeaways?.length ? sectionTitle('•', 'Overall Key Takeaways', '<span class="chip chip-grey">as supplied by GSC</span>') + `<section class="panel"><ul class="takeaways">${d.takeaways.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}`
   wireFilterBar(view)
   $$('[data-jump]', view).forEach((b) => b.addEventListener('click', () => scrollToAnchor(b.dataset.jump)))
 }
 
 
-// ------------------------------------------------------------- S1 digest
-const S1_NOTE = 'AI-compiled. Separate from GSC’s media monitoring and not reviewed by GSC. Check the original source before relying on any item.'
+// ------------------------------------------------- wider business news
+const WN_NOTE = 'AI-compiled. Separate from GSC’s media monitoring and not reviewed by GSC. Check the original source before relying on any item.'
 function digestRank(it) {
   const gs = it.company_ids.map(wsOfCompany)
   return gs.includes('mmc') ? 0 : gs.includes('albukhary') ? 1 : 2
@@ -448,33 +466,43 @@ function digestItems(d) {
   })
   return items.map((it, i) => ({ it, i })).sort((a, b) => digestRank(a.it) - digestRank(b.it) || a.i - b.i).map((x) => x.it)
 }
+// Which section a wider-news item belongs in: MMC first, then the Albukhary company group.
+function wnTop(id) {
+  let c = S.companies[id], guard = 0
+  while (c && guard++ < 6) {
+    if (c.group === 'mmc') return 'mmc'
+    if (c.id === 'drb_hicom' || c.id === 'tradewinds') return c.id
+    if (!c.parent) return c.group === 'albukhary' ? 'albukhary' : ''
+    c = S.companies[c.parent]
+  }
+  return ''
+}
+function wnGroup(it) {
+  const tops = it.company_ids.map(wnTop)
+  for (const g of ['mmc', 'drb_hicom', 'tradewinds', 'albukhary']) if (tops.includes(g)) return g
+  return 'market'
+}
+function wnList(items, limit) {
+  const shown = limit ? items.slice(0, limit) : items
+  return `<div class="panel brief-list">${shown.map((it) => `<details class="bl-item" id="wn-${esc(it.id)}"><summary><span class="bl-h">${esc(it.headline)}</span><span class="bl-m"><span class="chip chip-ai">Wider news · AI</span> ${esc(it.company_ids.map(companyName).slice(0, 2).join(' · ') || 'Market & policy')}${it.source ? ' · ' + esc(it.source) : ''}</span></summary>
+    ${it.what ? `<p><span class="lbl">What happened</span>${esc(it.what)}</p>` : ''}${it.impact ? `<div class="insight ai"><span class="lbl">Impact · AI-generated</span>${esc(it.impact)}</div>` : ''}</details>`).join('')}</div>`
+}
+function wnBlock(items, opts = {}) {
+  if (!items.length) return ''
+  const head = `<div class="wn-sub"><span>Wider business news</span><span class="chip chip-ai" title="${esc(WN_NOTE)}">AI-compiled</span><span class="tiny muted" title="${esc(WN_NOTE)}">${plural(items.length, 'item')} · not reviewed by GSC — check the source before relying on it</span></div>`
+  if (opts.compact) return head + wnList(items, opts.limit) + (opts.limit && items.length > opts.limit ? `<p style="margin:.4rem 0 0"><button class="btn btn-sm" data-goreport="wn">See all ${items.length} in the Full Report →</button></p>` : '')
+  if (S.mode === 'table') return head + `<div class="table-wrap"><table class="data"><thead><tr><th>Headline</th><th>Relevant to</th><th>What happened</th><th>Impact (AI)</th><th>Source</th></tr></thead><tbody>${items.map((it) => `<tr id="wn-${esc(it.id)}"><td><b>${esc(it.headline)}</b></td><td class="small">${esc(it.company_ids.map(companyName).join(', ') || '—')}</td><td class="small">${esc(it.what)}</td><td class="small">${esc(it.impact)}</td><td class="small">${esc(it.source)}${it.source_date ? ' · ' + esc(fmtShort(it.source_date)) : ''}</td></tr>`).join('')}</tbody></table></div>`
+  return head + `<div class="stories">${items.map(digestCard).join('')}</div>`
+}
 function digestCard(it) {
   const r = digestRank(it)
-  return `<article class="story s1 ${r === 1 ? 'ab' : r === 2 ? 'neutral' : ''}" id="s1-${esc(it.id)}">
-    <div class="story-top"><span class="chip chip-ai" title="${esc(S1_NOTE)}">AI-compiled</span>${it.company_ids.length ? `<span class="tiny muted">Relevant to:</span> ${companyChips(it.company_ids)}` : ''}${it.pillars.map((p) => `<span class="chip chip-grey">${esc(p)}</span>`).join('')}</div>
+  return `<article class="story wn ${r === 1 ? 'ab' : r === 2 ? 'neutral' : ''}" id="wn-${esc(it.id)}">
+    <div class="story-top"><span class="chip chip-ai" title="${esc(WN_NOTE)}">AI-compiled</span>${it.company_ids.length ? `<span class="tiny muted">Relevant to:</span> ${companyChips(it.company_ids)}` : ''}${it.pillars.map((p) => `<span class="chip chip-grey">${esc(p)}</span>`).join('')}</div>
     <h3>${esc(it.headline)}</h3>
     ${it.what ? `<p><span class="lbl">What happened</span>${esc(it.what)}</p>` : ''}
     ${it.impact ? `<div class="insight ai"><span class="lbl">Impact · AI-generated</span>${esc(it.impact)}</div>` : ''}
-    <div class="story-meta"><span>Source: ${esc(it.source || 'not stated')}</span>${it.source_date ? `<span>${esc(fmtDate(it.source_date))}</span>` : ''}<span class="muted">No link supplied</span></div>
+    <div class="story-meta">${it.source ? `<span>Source: ${esc(it.source)}</span>` : ''}${it.source_date ? `<span>${esc(fmtDate(it.source_date))}</span>` : ''}</div>
   </article>`
-}
-function digestSection(d, n, opts = {}) {
-  if (!d.digest?.items?.length) return ''
-  const items = digestItems(d)
-  const shown = opts.limit ? items.slice(0, opts.limit) : items
-  const title = 'Wider Business News'
-  const head = n ? sectionTitle(n, title, '<span class="chip chip-ai">AI-compiled</span>') : `<div class="section-title"><h2>${title}</h2><span class="chip chip-ai">AI-compiled</span><span class="chip chip-grey">${plural(items.length, 'item')}</span><span class="line"></span></div>`
-  const tableView = S.mode === 'table' && !opts.limit
-  const body = !shown.length ? '<div class="empty">No items in this filter.</div>'
-    : tableView ? `<div class="table-wrap"><table class="data"><thead><tr><th>Headline</th><th>Relevant to</th><th>What happened</th><th>Impact (AI)</th><th>Source</th></tr></thead><tbody>${shown.map((it) => `<tr id="s1-${esc(it.id)}"><td><b>${esc(it.headline)}</b></td><td class="small">${esc(it.company_ids.map(companyName).join(', ') || '—')}</td><td class="small">${esc(it.what)}</td><td class="small">${esc(it.impact)}</td><td class="small">${esc(it.source)}${it.source_date ? ', ' + esc(fmtShort(it.source_date)) : ''}</td></tr>`).join('')}</tbody></table></div>`
-    : `<div class="stories">${shown.map(digestCard).join('')}</div>`
-  const full = !opts.limit && S.group === 'all' && !S.company
-  return `${head}
-    <div class="banner banner-ai"><span>ⓘ</span><span>${esc(S1_NOTE)}</span></div>
-    ${d.digest.intro && full ? `<p class="small muted">${esc(d.digest.intro)}</p>` : ''}
-    ${body}
-    ${opts.limit && items.length > opts.limit ? `<p style="margin-top:.6rem"><button class="btn btn-sm" data-goreport="s1">See all ${items.length} items in the Full Report →</button></p>` : ''}
-    ${full && d.digest.watch?.length ? `<section class="panel" style="margin-top:.8rem"><h3 style="margin-top:0">Signals and watch items <span class="chip chip-ai">AI-compiled</span></h3><ol class="takeaways">${d.digest.watch.map((w) => `<li>${esc(w)}</li>`).join('')}</ol></section>` : ''}`
 }
 
 // ================================================================ WEEKLY
@@ -577,24 +605,76 @@ function sparkline(series, opts = {}) {
     ${series.map((p, i) => `<text x="${x(i)}" y="${H - 3}" text-anchor="${i === 0 ? 'start' : i === series.length - 1 ? 'end' : 'middle'}">${esc(fmtShort(p.date))}</text>`).join('')}
   </svg>`
 }
+// Maida Vale-style indicator table: Current, Prior, Δ, 4-week average, trend, source.
+// Values are only ever the published ones entered by editors; nothing is estimated.
+function miniSpark(series, bad) {
+  if (series.length < 3) return '<span class="muted">—</span>'
+  const W = 90, H = 30, vals = series.map((p) => p.value), min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1
+  const pts = series.map((p, i) => `${(2 + (i * (W - 4)) / (series.length - 1)).toFixed(1)},${(H - 3 - ((p.value - min) / span) * (H - 6)).toFixed(1)}`).join(' ')
+  return `<svg class="mspark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="trend"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`
+}
+const numFmt = (v) => (Math.abs(v) >= 1000 ? v.toLocaleString('en-MY', { maximumFractionDigits: 2 }) : String(+v.toFixed(4)))
+function indicatorRow(i) {
+  const s = i.series || [], last = s[s.length - 1], prev = s[s.length - 2]
+  const show = (p) => (p ? `${esc(p.display || numFmt(p.value) + (i.unit && !/^(pts|%)$/.test(i.unit) ? ' ' + i.unit : i.unit === '%' ? '%' : ''))} <span class="ind-d">(${esc(fmtShort(p.date))})</span>` : '<span class="muted">—</span>')
+  const d = last && prev ? last.value - prev.value : null
+  const bad = d !== null && i.direction_bad && ((i.direction_bad === 'up' && d > 0) || (i.direction_bad === 'down' && d < 0))
+  const good = d !== null && i.direction_bad && d !== 0 && !bad
+  const last4 = s.slice(-4), avg = last4.length ? last4.reduce((a, p) => a + p.value, 0) / last4.length : null
+  return `<tr><td class="ind-name">${esc(i.label)}${i.unit ? ` <span class="muted small">(${esc(i.unit)})</span>` : ''}</td>
+    <td class="num ind-mono">${show(last)}</td><td class="num ind-mono">${show(prev)}</td>
+    <td class="num ind-mono ${bad ? 'ind-bad' : good ? 'ind-good' : 'ind-flat'}">${d === null ? '—' : `${d > 0 ? '▲' : d < 0 ? '▼' : '►'} ${d > 0 ? '+' : ''}${numFmt(+d.toFixed(4))}`}</td>
+    <td class="num ind-mono">${avg === null || last4.length < 2 ? '—' : numFmt(+avg.toFixed(2))}</td>
+    <td class="ind-trend ${bad ? 'ind-bad' : 'ind-line'}">${miniSpark(s.slice(-8))}</td>
+    <td class="small muted ind-note" title="${esc([i.note, i.source].filter(Boolean).join(' — '))}"><div class="clamp3">${esc(i.note || '')}</div>${i.source ? `<div class="tiny clamp1">${esc(i.source)}</div>` : ''}</td></tr>`
+}
 async function renderIndicators(view, ed) {
   const t = await api('/api/trends?type=weekly')
-  const pulse = ed?.view?.data?.pulse || []
+  const inds = t.indicators || []
+  const latest = inds.flatMap((i) => i.series || []).map((p) => p.date).sort().pop()
+  const groups = [...new Set(inds.map((i) => i.group || 'Weekly pulse'))]
   view.innerHTML = `${demoBanner(ed?.meta)}
-    <div class="hero"><div><div class="eyebrow">Macro Pulse</div><h1>Macro indicators</h1><p>Only values published in approved Weekly Briefs are shown. Each keeps its date, unit and comparison basis; missing values are not calculated.</p></div></div>
-    <section class="panel"><h2>This week's Pulse table</h2>
-      ${pulse.length ? `<div class="table-wrap"><table class="data pulse"><thead><tr><th>Indicator</th><th>This week</th><th>Previous</th><th>Direction</th><th>Implication for the Group</th></tr></thead><tbody>
-      ${pulse.map((p) => `<tr><td>${esc(p.indicator)}</td><td>${esc(p.weekly)}</td><td>${esc(p.previous)}</td><td class="nowrap"><span class="${/↑/.test(p.direction) ? 'dir-up' : /↓/.test(p.direction) ? 'dir-down' : 'dir-flat'}">${esc(p.direction)}</span></td><td class="small">${esc(p.implication || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">This edition has no Pulse table.</p>'}</section>
-    <div class="section-title"><h2>Validated series</h2><span class="line"></span></div>
-    <div class="grid g3">${t.indicators.map((i) => {
-      const s = i.series, last = s[s.length - 1], prev = s[s.length - 2]
-      const ch = prev ? (((last.value - prev.value) / Math.abs(prev.value)) * 100).toFixed(2) : null
-      return `<div class="spark-card"><div class="t">${esc(i.label)}${i.unit ? ` <span class="muted small">(${esc(i.unit)})</span>` : ''}</div>
-        <div class="row"><span class="v">${esc(last?.value ?? '—')}</span>${ch !== null ? `<span class="small ${ch > 0 ? 'dir-up' : ch < 0 ? 'dir-down' : 'dir-flat'}">${ch > 0 ? '▲' : ch < 0 ? '▼' : '■'} ${Math.abs(ch)}% vs ${esc(fmtShort(prev.date))}</span>` : ''}</div>
-        ${sparkline(s, { label: i.label, unit: i.unit })}
-        <p class="tiny muted" style="margin:.3rem 0 0">${esc(i.note || '')}</p><p class="tiny muted" style="margin:.2rem 0 0">${plural(s.length, 'published value')} · ${esc(i.source || '')}</p></div>`
-    }).join('')}</div>`
+    <div class="hero"><div><div class="eyebrow">Macro Pulse</div><h1>Macro indicators</h1><p>Published values only — each with its own date. Nothing is estimated or filled in.${latest ? ` Latest value: <b>${esc(fmtDate(latest))}</b>.` : ''}</p></div>${can('admin_area') ? '<button class="btn btn-sm" id="editInd">Update values</button>' : ''}</div>
+    ${inds.length ? `<div class="table-wrap ind-wrap"><table class="data ind-table"><thead><tr><th>Indicator</th><th class="num">Current</th><th class="num">Prior</th><th class="num">Δ</th><th class="num">4-wk avg</th><th>Trend</th><th>Notes &amp; source</th></tr></thead>
+      <tbody>${groups.map((g) => `<tr class="ind-group"><td colspan="7">${esc(g)}</td></tr>${inds.filter((i) => (i.group || 'Weekly pulse') === g).map(indicatorRow).join('')}`).join('')}</tbody></table></div>
+      <p class="tiny muted" style="margin-top:.6rem">Δ = change from the prior published value. Red marks a move in the direction that hurts the Group (e.g. a weaker ringgit or higher fuel prices); green the opposite. 4-wk avg = average of the last four published values.</p>`
+    : '<div class="empty">No indicator values have been published yet.</div>'}`
+  $('#editInd')?.addEventListener('click', () => { S.adminTab = 'indicators'; go({ tab: 'admin' }) })
 }
+async function adminIndicators(av) {
+  const t = await api('/api/trends?type=weekly')
+  let inds = JSON.parse(JSON.stringify(t.indicators || []))
+  const draw = () => {
+    av.innerHTML = `<section class="panel"><div class="row"><h2 style="margin:0">Macro indicators</h2><span class="spacer"></span><button class="btn btn-sm" id="iAdd">+ Indicator</button><button class="btn btn-primary btn-sm" id="iSave">Save all</button></div>
+      <p class="small muted">Enter only published figures with the date they refer to. "Shown as" is optional text when the published value is not a single number (e.g. fuel prices); the number is still used for Δ and the trend.</p>
+      ${inds.map((i, k) => `<details class="ind-ed" ${k === 0 ? 'open' : ''}><summary><b>${esc(i.label || 'New indicator')}</b> <span class="tiny muted">${(i.series || []).length} values${i.series?.length ? ' · latest ' + esc(fmtShort(i.series[i.series.length - 1].date)) : ''}</span></summary>
+        <div class="grid g3" style="gap:.5rem;margin:.6rem 0">
+          <label class="field">Name<input class="input" data-k="${k}" data-f="label" value="${esc(i.label || '')}"></label>
+          <label class="field">Unit<input class="input" data-k="${k}" data-f="unit" value="${esc(i.unit || '')}" placeholder="e.g. USD/bbl"></label>
+          <label class="field">Bad for the Group when it goes<select class="input" data-k="${k}" data-f="direction_bad"><option value="">—</option><option value="up" ${i.direction_bad === 'up' ? 'selected' : ''}>up</option><option value="down" ${i.direction_bad === 'down' ? 'selected' : ''}>down</option></select></label>
+          <label class="field">Group heading<input class="input" data-k="${k}" data-f="group" value="${esc(i.group || '')}" placeholder="Weekly pulse"></label>
+          <label class="field">Source<input class="input" data-k="${k}" data-f="source" value="${esc(i.source || '')}"></label>
+          <label class="field">Note<input class="input" data-k="${k}" data-f="note" value="${esc(i.note || '')}"></label>
+        </div>
+        <table class="data"><thead><tr><th>Date</th><th>Value</th><th>Shown as (optional)</th><th></th></tr></thead><tbody>
+        ${(i.series || []).map((p, j) => `<tr><td><input class="input" type="date" data-k="${k}" data-j="${j}" data-p="date" value="${esc(p.date)}"></td><td><input class="input" inputmode="decimal" data-k="${k}" data-j="${j}" data-p="value" value="${esc(p.value)}"></td><td><input class="input" data-k="${k}" data-j="${j}" data-p="display" value="${esc(p.display || '')}"></td><td><button class="btn btn-sm" data-rmv="${k}:${j}">Remove</button></td></tr>`).join('')}
+        </tbody></table>
+        <div class="row" style="margin-top:.4rem"><button class="btn btn-sm" data-addv="${k}">+ Value</button><span class="spacer"></span><button class="btn btn-sm btn-danger" data-rmi="${k}">Delete indicator</button></div></details>`).join('')}</section>`
+    $$('[data-f]', av).forEach((el) => el.addEventListener('change', () => { inds[+el.dataset.k][el.dataset.f] = el.value }))
+    $$('[data-p]', av).forEach((el) => el.addEventListener('change', () => { inds[+el.dataset.k].series[+el.dataset.j][el.dataset.p] = el.value }))
+    $$('[data-addv]', av).forEach((b) => b.addEventListener('click', () => { const i = inds[+b.dataset.addv]; (i.series = i.series || []).push({ date: '', value: '' }); draw(); $$(`details.ind-ed`, av)[+b.dataset.addv].open = true }))
+    $$('[data-rmv]', av).forEach((b) => b.addEventListener('click', () => { const [k, j] = b.dataset.rmv.split(':').map(Number); inds[k].series.splice(j, 1); draw(); $$(`details.ind-ed`, av)[k].open = true }))
+    $$('[data-rmi]', av).forEach((b) => b.addEventListener('click', () => { if (confirm('Delete this indicator and all its values?')) { inds.splice(+b.dataset.rmi, 1); draw() } }))
+    $('#iAdd', av).addEventListener('click', () => { inds.push({ id: 'ind_' + Date.now().toString(36), label: '', unit: '', series: [] }); draw(); const d = $$('details.ind-ed', av); d[d.length - 1].open = true })
+    $('#iSave', av).addEventListener('click', async () => {
+      const bad = inds.flatMap((i) => (i.series || []).filter((p) => !p.date || p.value === '' || isNaN(+p.value)).map(() => i.label))
+      if (bad.length) return toast(`Every value needs a date and a number (${bad[0] || 'new indicator'}).`, 5000)
+      try { const r = await api('/api/admin/indicators', { method: 'PUT', body: { indicators: inds } }); toast(`Saved ${r.count} indicators.`); S.cache = {} } catch (err) { toast(err.message, 6000) }
+    })
+  }
+  draw()
+}
+
 function renderWatchlist(view, ed) {
   if (!ed?.view) return (view.innerHTML = '<div class="empty">No weekly edition selected.</div>')
   const v = ed.view
@@ -748,7 +828,7 @@ function renderArchive(view) {
 }
 
 // ================================================================= ADMIN
-const ADMIN_TABS = [['editions', 'Editions', 'admin_area'], ['import', 'Import Daily', 'daily_edit'], ['weekly', 'Upload Weekly PDF', 'weekly_edit'], ['taxonomy', 'Companies', 'manage_taxonomy'], ['access', 'Access codes', 'manage_access'], ['analytics', 'Reader analytics', 'view_analytics'], ['audit', 'Audit log', 'view_audit']]
+const ADMIN_TABS = [['editions', 'Editions', 'admin_area'], ['import', 'Import Daily', 'daily_edit'], ['weekly', 'Upload Weekly PDF', 'weekly_edit'], ['taxonomy', 'Companies', 'manage_taxonomy'], ['access', 'Access codes', 'manage_access'], ['analytics', 'Reader analytics', 'view_analytics'], ['indicators', 'Indicators', 'admin_area'], ['notes', 'Notes & feedback', 'view_audit'], ['audit', 'Audit log', 'view_audit']]
 async function renderAdmin(view) {
   const tabs = ADMIN_TABS.filter(([, , p]) => can(p))
   if (!tabs.some(([k]) => k === S.adminTab)) S.adminTab = tabs[0][0]
@@ -756,7 +836,7 @@ async function renderAdmin(view) {
     <div class="subnav" role="group">${tabs.map(([k, l]) => `<button type="button" data-a="${k}" aria-pressed="${S.adminTab === k}">${l}</button>`).join('')}</div><div id="adminView"></div>`
   $$('[data-a]', view).forEach((b) => b.addEventListener('click', () => { S.adminTab = b.dataset.a; renderAdmin(view) }))
   const av = $('#adminView')
-  try { await ({ editions: adminEditions, import: adminImport, weekly: adminWeekly, taxonomy: adminTaxonomy, access: adminAccess, analytics: adminAnalytics, audit: adminAudit }[S.adminTab])(av) } catch (e) { av.innerHTML = `<div class="banner banner-err">${esc(e.message)}</div>` }
+  try { await ({ editions: adminEditions, import: adminImport, weekly: adminWeekly, taxonomy: adminTaxonomy, access: adminAccess, analytics: adminAnalytics, indicators: adminIndicators, notes: adminNotes, audit: adminAudit }[S.adminTab])(av) } catch (e) { av.innerHTML = `<div class="banner banner-err">${esc(e.message)}</div>` }
 }
 const STATUS_LABEL = { draft: 'Draft', in_review: 'In review', approved: 'Approved', published: 'Published', placeholder: 'Placeholder' }
 async function refreshBoot() { S.boot = await api('/api/bootstrap'); S.cache = {} }
@@ -786,9 +866,11 @@ async function openEditionManager(id, onDone) {
     <p class="small muted">Working copy: <b>${STATUS_LABEL[e.status]}</b> v${e.version} · Readers see: ${e.withdrawn ? 'withdrawn' : e.published_version ? 'v' + e.published_version : 'nothing'} ${e.submitted_by ? `· submitted by ${esc(e.submitted_by)}` : ''} ${e.approved_by ? `· approved by ${esc(e.approved_by)}` : ''}</p>
     ${r.issues.length ? `<div class="banner banner-err"><span><b>Must fix before publishing:</b><br>${r.issues.map(esc).join('<br>')}</span></div>` : ''}
     <div class="row" style="margin:.8rem 0">${actions.map(([a, l, c]) => `<button class="btn ${c}" data-act="${a}">${l}</button>`).join('')}</div>
-    ${canEd ? `<h3>Edit content (JSON)</h3><p class="tiny muted">Correct headlines, company tags, Brief/Insight, links or clusters. Set <code>"ai_reviewed": true</code> on any AI-drafted item after checking it. Saving creates a new draft version.</p>
+    ${canEd && e.type === 'daily' ? `<div class="row" style="margin-top:.6rem"><h3 style="margin:0">Key highlights in this draft</h3><span class="spacer"></span><button class="btn btn-sm btn-primary" id="mgrAdd">+ Add news</button></div>
+      <div class="table-wrap"><table class="data"><thead><tr><th>Group</th><th>Headline</th><th>Added</th><th></th></tr></thead><tbody>${(e.data.highlights || []).map((h) => `<tr><td class="small">${esc(GROUP_LABEL[h.group] || h.group)}</td><td>${esc(h.headline)}<br><span class="tiny muted">${esc(h.publisher || '')} · ${esc(h.article_date || 'date not stated')}</span></td><td class="small">${h.added_by ? 'Add news · ' + esc(h.added_by) : 'GSC report'}</td><td><button class="btn btn-sm" data-rmhl="${esc(h.id)}">Remove</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No highlights yet.</td></tr>'}</tbody></table></div>` : ''}
+    ${canEd ? `<details style="margin-top:.8rem"><summary class="small"><b>Advanced: edit content (JSON)</b></summary><h3>Edit content (JSON)</h3><p class="tiny muted">Correct headlines, company tags, Brief/Insight, links or clusters. Set <code>"ai_reviewed": true</code> on any AI-drafted item after checking it. Saving creates a new draft version.</p>
     <textarea class="input" id="edJson" rows="18" spellcheck="false">${esc(JSON.stringify(e.data, null, 2))}</textarea>
-    <div class="row" style="margin-top:.5rem"><input class="input" id="edNote" placeholder="Change note (e.g. corrected company tag)" style="flex:1"><button class="btn btn-primary" id="edSave">Save as new draft</button></div>` : ''}
+    <div class="row" style="margin-top:.5rem"><input class="input" id="edNote" placeholder="Change note (e.g. corrected company tag)" style="flex:1"><button class="btn btn-primary" id="edSave">Save as new draft</button></div></details>` : ''}
     <h3>Revision history</h3><div class="table-wrap" style="max-height:220px;overflow:auto"><table class="data"><thead><tr><th>Version</th><th>Action</th><th>By</th><th>When</th><th></th></tr></thead><tbody>
     ${r.revisions.map((v) => `<tr><td>v${v.version}</td><td>${esc(v.action)} <span class="tiny muted">${esc(v.status)}</span></td><td>${esc(v.actor)}</td><td class="small">${esc(fmtTs(v.ts))}</td><td>${canPub && v.status === 'published' && v.version !== e.published_version ? `<button class="btn btn-sm" data-revert="${v.version}">Restore this published version</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`)
   const close = () => { m.remove(); onDone && onDone() }
@@ -803,6 +885,11 @@ async function openEditionManager(id, onDone) {
   $$('[data-revert]', m).forEach((b) => b.addEventListener('click', async () => {
     if (!confirm(`Show readers published version v${b.dataset.revert} again?`)) return
     try { await api(`/api/admin/edition/${encodeURIComponent(id)}/revert`, { method: 'POST', body: { version: +b.dataset.revert } }); toast('Readers now see the restored version.'); await refreshBoot(); m.remove(); openEditionManager(id, onDone) } catch (err) { toast(err.message) }
+  }))
+  $('#mgrAdd', m)?.addEventListener('click', () => { m.remove(); openAddNews(e.edition_date, () => openEditionManager(id, onDone)) })
+  $$('[data-rmhl]', m).forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('Remove this highlight from the draft? Readers keep seeing the published version until the draft is published.')) return
+    try { await api(`/api/admin/daily/${encodeURIComponent(id)}/highlight/${encodeURIComponent(b.dataset.rmhl)}/remove`, { method: 'POST', body: {} }); toast('Removed from the draft.'); await refreshBoot(); m.remove(); openEditionManager(id, onDone) } catch (err) { toast(err.message, 6000) }
   }))
   $('#edSave', m)?.addEventListener('click', async () => {
     let data
@@ -835,23 +922,23 @@ function adminImport(av) {
     <div id="impOut"></div>
     <section class="panel" style="margin-top:1rem"><h2>Add the wider business news digest <span class="chip chip-ai">AI-compiled</span></h2>
       <p class="small muted">Upload the digest (PDF or text). Each day's items are added to that day's edition as a separate, labelled section — never mixed into GSC's highlights — and the edition returns to draft for approval. Days without a GSC report are skipped.</p>
-      <div class="row"><input class="input" type="file" id="s1File" accept=".pdf,.txt"><button class="btn" id="s1Prev">Preview</button><button class="btn btn-primary" id="s1Save" disabled>Add to editions</button></div>
-      <div id="s1Out" style="margin-top:.8rem"></div></section>`
-  const s1Send = async (mode) => {
-    const f = $('#s1File').files[0]; if (!f) { toast('Choose the digest file first.'); return null }
+      <div class="row"><input class="input" type="file" id="wnFile" accept=".pdf,.txt"><button class="btn" id="wnPrev">Preview</button><button class="btn btn-primary" id="wnSave" disabled>Add to editions</button></div>
+      <div id="wnOut" style="margin-top:.8rem"></div></section>`
+  const wnSend = async (mode) => {
+    const f = $('#wnFile').files[0]; if (!f) { toast('Choose the digest file first.'); return null }
     const fd = new FormData(); fd.append('file', f); fd.append('mode', mode)
     return api('/api/admin/daily/digest', { method: 'POST', body: fd, allowError: true })
   }
-  $('#s1Prev').addEventListener('click', async () => {
-    const r = await s1Send('preview'); if (!r) return
+  $('#wnPrev').addEventListener('click', async () => {
+    const r = await wnSend('preview'); if (!r) return
     if (!r.ok) return toast(r.error || 'Preview failed', 5000)
     const p = r.preview
-    $('#s1Save').disabled = p.flags.some((f) => f.level === 'error') || !p.plan.some((x) => /^(add|remove)/.test(x.action))
-    $('#s1Out').innerHTML = `<div class="grid g2"><div><h3 style="margin-top:0">${p.stats.items} items over ${plural(p.stats.days, 'day')}</h3><table class="data"><thead><tr><th>Edition</th><th class="num">Items</th><th>Action</th></tr></thead><tbody>${p.plan.map((x) => `<tr><td>${esc(fmtDate(x.date, { dow: true }))}</td><td class="num">${x.items}</td><td class="small">${esc(x.action)}</td></tr>`).join('')}</tbody></table></div>
+    $('#wnSave').disabled = p.flags.some((f) => f.level === 'error') || !p.plan.some((x) => /^(add|remove)/.test(x.action))
+    $('#wnOut').innerHTML = `<div class="grid g2"><div><h3 style="margin-top:0">${p.stats.items} items over ${plural(p.stats.days, 'day')}</h3><table class="data"><thead><tr><th>Edition</th><th class="num">Items</th><th>Action</th></tr></thead><tbody>${p.plan.map((x) => `<tr><td>${esc(fmtDate(x.date, { dow: true }))}</td><td class="num">${x.items}</td><td class="small">${esc(x.action)}</td></tr>`).join('')}</tbody></table></div>
       <div><h3 style="margin-top:0">Checks</h3><ul class="flags">${p.flags.map((f) => `<li class="${f.level}"><b>${esc(f.where)}</b> — ${esc(f.message)}</li>`).join('') || '<li class="info">No issues found.</li>'}</ul></div></div>`
   })
-  $('#s1Save').addEventListener('click', async () => {
-    const r = await s1Send('save'); if (!r) return
+  $('#wnSave').addEventListener('click', async () => {
+    const r = await wnSend('save'); if (!r) return
     if (!r.ok) return toast(r.error || 'Save failed', 6000)
     toast(`Wider business news items added to ${plural(r.saved.length, 'edition')} as new drafts. Submit them for approval from Editions.`, 6000)
     await refreshBoot(); S.adminTab = 'editions'; renderAdmin($('#view'))
@@ -1021,3 +1108,232 @@ async function adminAudit(av) {
 }
 
 boot().catch((e) => { console.error(e); $('#view').innerHTML = `<div class="banner banner-err">Could not load the Brief: ${esc(e.message)}</div>` })
+
+
+// ------------------------------------------------------------- Add news (GSC)
+// Paste a link or text, or upload a PDF/screenshot. The server reads it with AI and
+// returns a draft; nothing is added until the editor has checked it and ticks the box.
+function openAddNews(date, after) {
+  let file = null, draft = null
+  const comps = Object.values(S.companies).filter((c) => c.group !== 'external').sort((a, b) => (a.group === b.group ? a.name.localeCompare(b.name) : a.group === 'mmc' ? -1 : 1))
+  const m = modal(`<div class="row"><h2 style="font-size:1.2rem">Add news to the Daily Brief</h2><span class="spacer"></span><button class="btn btn-sm" data-close>Close</button></div>
+    <p class="small muted">Give one article: a link, a PDF, a screenshot, or the article text. The Brief reads it and drafts the highlight with AI. You check and edit the draft; it is added to the Brief of the article's own date as a new draft for approval.</p>
+    <div class="grid g2" style="gap:.8rem">
+      <label class="field">News link<input class="input" id="anUrl" type="url" placeholder="https://…" spellcheck="false"></label>
+      <label class="field">…or a PDF / screenshot<input class="input" id="anFile" type="file" accept="application/pdf,image/png,image/jpeg,image/webp"></label>
+    </div>
+    <details style="margin:.5rem 0"><summary class="small">…or paste the article text</summary><textarea class="input" id="anText" rows="6" placeholder="Paste the headline and article text"></textarea></details>
+    <p class="tiny muted">Tip: many news sites block automatic reading. If a link fails, upload a PDF or screenshot of the article.</p>
+    <div class="row"><button class="btn btn-primary" id="anRead">Read article</button><span class="small muted" id="anBusy"></span></div>
+    <div id="anOut"></div>`)
+  const close = () => { m.remove(); after && after() }
+  $('[data-close]', m).addEventListener('click', close)
+  $('#anFile', m).addEventListener('change', (e) => { file = e.target.files[0] || null })
+  $('#anRead', m).addEventListener('click', async () => {
+    const fd = new FormData()
+    const url = $('#anUrl', m).value.trim(), text = $('#anText', m).value.trim()
+    if (!file && !url && !text) return toast('Paste a link or text, or choose a file.')
+    if (file) fd.append('file', file); if (url) fd.append('url', url); if (text) fd.append('text', text)
+    const btn = $('#anRead', m); btn.disabled = true; $('#anBusy', m).textContent = 'Reading the article… (up to 30 seconds)'
+    try { draft = (await api('/api/admin/daily/news/read', { method: 'POST', body: fd })).draft; showDraft() }
+    catch (err) { $('#anOut', m).innerHTML = `<div class="banner banner-err" style="margin-top:.8rem"><span>${esc(err.message)}</span></div>` }
+    finally { btn.disabled = false; $('#anBusy', m).textContent = '' }
+  })
+  function showDraft() {
+    const d = draft
+    const sel = new Set(d.company_ids)
+    $('#anOut', m).innerHTML = `<section class="panel" style="margin-top:1rem">
+      <div class="row"><h3 style="margin:0">Draft — check before adding</h3><span class="chip chip-ai">AI-drafted</span></div>
+      ${d.warnings.length ? `<ul class="flags" style="margin-top:.6rem">${d.warnings.map((w) => `<li class="warning">${esc(w)}</li>`).join('')}</ul>` : ''}
+      <div style="display:grid;gap:.7rem;margin-top:.7rem">
+        <label class="field">Headline<input class="input" id="dHead" value="${esc(d.headline)}"></label>
+        <div class="grid g2" style="gap:.7rem">
+          <label class="field">Publisher<input class="input" id="dPub" value="${esc(d.publisher)}"></label>
+          <label class="field">Article date <span class="opt">(the Brief it goes into)</span><input class="input" id="dDate" type="date" value="${esc(d.article_date)}"></label>
+        </div>
+        <label class="field">Brief<textarea class="input" id="dBrief" rows="4">${esc(d.brief)}</textarea></label>
+        <label class="field">Insight<textarea class="input" id="dIns" rows="3">${esc(d.insight)}</textarea></label>
+        <div class="grid g2" style="gap:.7rem">
+          <label class="field">Section<select class="input" id="dGroup">${['mmc', 'drb_hicom', 'tradewinds', 'other'].map((g) => `<option value="${g}" ${g === d.group ? 'selected' : ''}>${esc(GROUP_LABEL[g])}</option>`).join('')}</select></label>
+          <label class="field">Link<input class="input" id="dUrl" value="${esc(d.url)}" placeholder="optional"></label>
+        </div>
+        <label class="field">Companies <span class="opt">(hold Ctrl / ⌘ to choose several)</span><select class="input" id="dComp" multiple size="6">${comps.map((c) => `<option value="${esc(c.id)}" ${sel.has(c.id) ? 'selected' : ''}>${esc(c.name)}${c.group === 'albukhary' ? ' (Albukhary)' : ''}</option>`).join('')}</select></label>
+        ${d.source_excerpt ? `<details><summary class="small">Text that was read from the article</summary><pre class="small" style="white-space:pre-wrap;background:var(--surface-2);padding:.6rem;border-radius:8px;max-height:220px;overflow:auto">${esc(d.source_excerpt)}</pre></details>` : ''}
+        <label class="small" style="display:flex;gap:.5rem;align-items:flex-start"><input type="checkbox" id="dOk"> I have checked the headline, date, figures and companies against the article.</label>
+        <div class="row"><button class="btn btn-primary" id="dAdd">Add to the Brief</button><span class="tiny muted">Goes in as a new draft; publish it from Admin → Editions.</span></div>
+      </div></section>`
+    $('#dAdd', m).addEventListener('click', async () => {
+      const item = {
+        headline: $('#dHead', m).value, publisher: $('#dPub', m).value, article_date: $('#dDate', m).value, brief: $('#dBrief', m).value, insight: $('#dIns', m).value,
+        group: $('#dGroup', m).value, url: $('#dUrl', m).value.trim(), company_ids: [...$('#dComp', m).selectedOptions].map((o) => o.value),
+        lang: d.lang, ai_draft: true, reviewed: $('#dOk', m).checked,
+      }
+      if (!item.reviewed) return toast('Tick the box once you have checked the draft against the article.')
+      if (item.article_date !== date && !confirm(`This article is dated ${fmtDate(item.article_date)}, so it will go into the ${fmtDate(item.article_date)} Brief, not ${fmtDate(date)}. Continue?`)) return
+      const fd = new FormData(); fd.append('item', JSON.stringify(item)); if (file) fd.append('file', file)
+      try {
+        const r = await api('/api/admin/daily/news/add', { method: 'POST', body: fd })
+        toast(`Added to the ${fmtDate(item.article_date)} Brief as draft v${r.version}. Submit and publish it from Admin → Editions.`, 6000)
+        await refreshBoot(); close()
+      } catch (err) { toast(err.message, 6000) }
+    })
+  }
+}
+
+
+// ------------------------------------------------- private notes & highlights
+// Readers can drop a note, send feedback to GSC, or highlight text. The server returns
+// only the reader's own items; admins can switch on "everyone's notes" to see who wrote what.
+const NOTE_COLORS = ['yellow', 'green', 'pink', 'blue']
+let notesState = { ed: null, list: [], all: false, canAll: false, placing: null }
+function anchorOf(el, view) {
+  const a = el && el.closest && el.closest('[id]')
+  return a && view.contains(a) && a !== view ? a : null
+}
+async function notesLayer(view, ed) {
+  $('#noteBar')?.remove()
+  $$('.note-pop').forEach((x) => x.remove())
+  if (!ed || ed.meta.placeholder || !['summary', 'report'].includes(S.tab)) return
+  const edId = ed.meta.id
+  if (notesState.ed !== edId) notesState = { ed: edId, list: [], all: false, canAll: false, placing: null }
+  try { const r = await api(`/api/notes?edition=${encodeURIComponent(edId)}${notesState.all ? '&all=1' : ''}`); notesState.list = r.notes; notesState.canAll = r.can_see_all } catch { return }
+  if (S.editionId !== ed.meta.id && S.editionId) return
+  paintNotes(view)
+  const bar = document.createElement('div'); bar.id = 'noteBar'; bar.className = 'note-bar no-print'
+  const mineCount = notesState.list.filter((n) => n.mine).length
+  bar.innerHTML = `<button type="button" class="nb" data-nb="note" title="Click, then click the story or section to attach a private note">📝 Add note</button>
+    <button type="button" class="nb" data-nb="feedback" title="Click, then click the story to send feedback to GSC">💬 Feedback</button>
+    <button type="button" class="nb" data-nb="hl" title="Select text in the report to highlight it">🖍 Highlight</button>
+    <button type="button" class="nb" data-nb="list">My notes${mineCount ? ` <b>${mineCount}</b>` : ''}</button>
+    ${notesState.canAll ? `<label class="nb nb-all"><input type="checkbox" id="nbAll" ${notesState.all ? 'checked' : ''}> Everyone's</label>` : ''}`
+  document.body.appendChild(bar)
+  $$('[data-nb]', bar).forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.nb
+    if (k === 'hl') return toast('Select any text in the Brief, then pick a colour.')
+    if (k === 'list') return openNotesList(view, ed)
+    startPlacing(view, ed, k)
+  }))
+  $('#nbAll', bar)?.addEventListener('change', (e) => { notesState.all = e.target.checked; notesLayer(view, ed) })
+  if (!view.dataset.hlWired) {
+    view.dataset.hlWired = '1'
+    view.addEventListener('mouseup', () => setTimeout(() => offerHighlight(view), 10))
+    view.addEventListener('click', (e) => onMarkClick(e, view))
+  }
+}
+function paintNotes(view) {
+  $$('.sticky', view).forEach((x) => x.remove())
+  for (const n of notesState.list) {
+    const el = n.anchor ? document.getElementById(n.anchor) : null
+    if (n.kind === 'highlight') { if (el || !n.anchor) markText(el || view, n); continue }
+    const box = document.createElement('div')
+    box.className = `sticky sticky-${n.kind === 'feedback' ? 'fb' : esc(n.color || 'yellow')} no-print`
+    box.dataset.note = n.id
+    box.innerHTML = `<div class="sticky-h"><span>${n.kind === 'feedback' ? '💬 Feedback to GSC' : '📝 Note'}${n.kind === 'feedback' && n.status === 'done' ? ' · <b>done</b>' : ''}</span><span class="tiny">${n.mine ? 'Private — only you and admins' : `${esc(n.author_name)}${n.author_email ? ' · ' + esc(n.author_email) : ''}`} · ${esc(fmtTs(n.created_at))}</span></div>
+      <div class="sticky-b">${esc(n.body)}</div>
+      <div class="sticky-a">${n.mine ? '<button type="button" data-ned>Edit</button>' : ''}${!n.mine && n.kind === 'feedback' ? `<button type="button" data-ndone>${n.status === 'done' ? 'Reopen' : 'Mark done'}</button>` : ''}<button type="button" data-ndel>Remove</button></div>`
+    if (el) el.insertAdjacentElement(/^(TR)$/.test(el.tagName) ? 'afterend' : 'beforeend', /^(TR)$/.test(el.tagName) ? wrapRow(box, el) : box)
+    else view.insertAdjacentElement('afterbegin', box)
+    $('[data-ndel]', box)?.addEventListener('click', async () => { if (!confirm('Remove this ' + (n.kind === 'feedback' ? 'feedback' : 'note') + '?')) return; await api(`/api/notes/${n.id}`, { method: 'DELETE' }); reloadNotes(view) })
+    $('[data-ned]', box)?.addEventListener('click', () => noteDialog(view, null, n.kind, n.anchor, n))
+    $('[data-ndone]', box)?.addEventListener('click', async () => { await api(`/api/notes/${n.id}`, { method: 'PUT', body: { status: n.status === 'done' ? 'open' : 'done' } }); reloadNotes(view) })
+  }
+}
+function wrapRow(box, tr) { const r = document.createElement('tr'); r.className = 'sticky-row no-print'; const td = document.createElement('td'); td.colSpan = tr.children.length; td.appendChild(box); r.appendChild(td); return r }
+async function reloadNotes(view) { $$('.sticky-row', view).forEach((x) => x.remove()); unmarkAll(view); notesState.ed = null; await notesLayer(view, S.cache[S.editionId]) }
+function unmarkAll(view) { $$('mark.rn', view).forEach((m) => { m.replaceWith(document.createTextNode(m.textContent)) }); view.normalize() }
+function markText(root, n) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (t) => (t.parentElement.closest('.sticky, mark.rn, script, style, button') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) })
+  let t
+  while ((t = walker.nextNode())) {
+    const i = t.data.indexOf(n.quote)
+    if (i < 0) continue
+    const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + n.quote.length)
+    const m = document.createElement('mark'); m.className = `rn rn-${NOTE_COLORS.includes(n.color) ? n.color : 'yellow'}`; m.dataset.note = n.id
+    m.title = n.mine ? 'Your highlight — click to change or remove' : `Highlighted by ${n.author_name}`
+    r.surroundContents(m); return
+  }
+}
+function offerHighlight(view) {
+  $$('.note-pop').forEach((x) => x.remove())
+  const sel = getSelection()
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return
+  const range = sel.getRangeAt(0)
+  const quote = sel.toString().replace(/\s+/g, ' ').trim()
+  if (quote.length < 3 || !view.contains(range.commonAncestorContainer)) return
+  // Highlights stay within one text block so they can be found again.
+  if (range.startContainer !== range.endContainer) return toast('Highlight within one paragraph at a time.')
+  const anchor = anchorOf(range.startContainer.parentElement, view)
+  const rect = range.getBoundingClientRect()
+  const pop = document.createElement('div'); pop.className = 'note-pop no-print'
+  pop.style.top = `${rect.top + scrollY - 46}px`; pop.style.left = `${Math.max(8, rect.left + scrollX)}px`
+  pop.innerHTML = NOTE_COLORS.map((c) => `<button type="button" class="sw sw-${c}" data-c="${c}" aria-label="Highlight ${c}"></button>`).join('') + '<button type="button" class="nb-mini" data-n>📝 Note</button>'
+  document.body.appendChild(pop)
+  $$('[data-c]', pop).forEach((b) => b.addEventListener('mousedown', async (e) => {
+    e.preventDefault(); pop.remove()
+    try { await api('/api/notes', { method: 'POST', body: { edition_id: notesState.ed, kind: 'highlight', anchor: anchor?.id || '', quote, color: b.dataset.c } }); sel.removeAllRanges(); reloadNotes(view) } catch (err) { toast(err.message) }
+  }))
+  $('[data-n]', pop).addEventListener('mousedown', (e) => { e.preventDefault(); pop.remove(); noteDialog(view, quote, 'note', anchor?.id || '') })
+  setTimeout(() => document.addEventListener('mousedown', function off(ev) { if (!pop.contains(ev.target)) { pop.remove(); document.removeEventListener('mousedown', off) } }), 0)
+}
+function onMarkClick(e, view) {
+  const m = e.target.closest && e.target.closest('mark.rn'); if (!m) return
+  const n = notesState.list.find((x) => x.id === m.dataset.note); if (!n) return
+  $$('.note-pop').forEach((x) => x.remove())
+  const r = m.getBoundingClientRect()
+  const pop = document.createElement('div'); pop.className = 'note-pop no-print'
+  pop.style.top = `${r.top + scrollY - 46}px`; pop.style.left = `${Math.max(8, r.left + scrollX)}px`
+  pop.innerHTML = (n.mine ? NOTE_COLORS.map((c) => `<button type="button" class="sw sw-${c}" data-c="${c}"></button>`).join('') : `<span class="tiny" style="padding:0 .4rem">${esc(n.author_name)}</span>`) + '<button type="button" class="nb-mini" data-rm>Remove</button>'
+  document.body.appendChild(pop)
+  $$('[data-c]', pop).forEach((b) => b.addEventListener('click', async () => { pop.remove(); await api(`/api/notes/${n.id}`, { method: 'PUT', body: { color: b.dataset.c } }); reloadNotes(view) }))
+  $('[data-rm]', pop).addEventListener('click', async () => { pop.remove(); await api(`/api/notes/${n.id}`, { method: 'DELETE' }); reloadNotes(view) })
+  setTimeout(() => document.addEventListener('mousedown', function off(ev) { if (!pop.contains(ev.target)) { pop.remove(); document.removeEventListener('mousedown', off) } }), 0)
+}
+function startPlacing(view, ed, kind) {
+  document.body.classList.add('placing')
+  toast(kind === 'feedback' ? 'Click the story or section your feedback is about.' : 'Click where the note should go — a story, a row or a section.', 4000)
+  let last = null
+  const over = (e) => { const a = anchorOf(e.target, view); if (last && last !== a) last.classList.remove('place-target'); if (a) a.classList.add('place-target'); last = a }
+  const done = () => { document.body.classList.remove('placing'); last?.classList.remove('place-target'); view.removeEventListener('mouseover', over); view.removeEventListener('click', click, true); document.removeEventListener('keydown', esc_) }
+  const click = (e) => { e.preventDefault(); e.stopPropagation(); const a = anchorOf(e.target, view); done(); noteDialog(view, null, kind, a?.id || '') }
+  const esc_ = (e) => { if (e.key === 'Escape') done() }
+  view.addEventListener('mouseover', over); view.addEventListener('click', click, true); document.addEventListener('keydown', esc_)
+}
+function noteDialog(view, quote, kind, anchor, existing) {
+  const m = modal(`<h2 style="font-size:1.15rem;margin-top:0">${existing ? 'Edit' : 'Add'} ${kind === 'feedback' ? 'feedback for GSC' : 'a private note'}</h2>
+    ${quote ? `<blockquote class="small muted" style="margin:.2rem 0 .6rem;border-left:3px solid var(--line-strong);padding-left:.6rem">“${esc(quote)}”</blockquote>` : ''}
+    <textarea class="input" id="nBody" rows="5" maxlength="2000" placeholder="${kind === 'feedback' ? 'e.g. Please also cover the Northport tariff story' : 'Your note'}">${esc(existing?.body || '')}</textarea>
+    ${!existing ? `<label class="small" style="display:flex;gap:.4rem;margin-top:.5rem"><input type="checkbox" id="nFb" ${kind === 'feedback' ? 'checked' : ''}> Send to GSC as feedback</label>` : ''}
+    <p class="tiny muted">Only you and the Brief's administrators can see this. Administrators see your name and email.</p>
+    <div class="row"><button class="btn btn-primary" id="nSave">Save</button><button class="btn" data-close>Cancel</button></div>`)
+  $('[data-close]', m).addEventListener('click', () => m.remove())
+  $('#nBody', m).focus()
+  $('#nSave', m).addEventListener('click', async () => {
+    const body = $('#nBody', m).value.trim(); if (!body) return toast('Write something first.')
+    try {
+      if (existing) await api(`/api/notes/${existing.id}`, { method: 'PUT', body: { body } })
+      else await api('/api/notes', { method: 'POST', body: { edition_id: notesState.ed, kind: $('#nFb', m).checked ? 'feedback' : 'note', anchor, body: quote ? `“${quote}” — ${body}` : body } })
+      m.remove(); toast('Saved.'); reloadNotes(view)
+    } catch (err) { toast(err.message) }
+  })
+}
+function openNotesList(view, ed) {
+  const list = notesState.list.filter((n) => notesState.all || n.mine)
+  const m = modal(`<div class="row"><h2 style="font-size:1.15rem;margin:0">${notesState.all ? "Everyone's" : 'My'} notes on this edition</h2><span class="spacer"></span><button class="btn btn-sm" data-close>Close</button></div>
+    ${list.length ? `<ul class="note-list">${list.map((n) => `<li><span class="chip ${n.kind === 'feedback' ? 'chip-mmc' : 'chip-grey'}">${n.kind === 'feedback' ? 'Feedback' : n.kind === 'highlight' ? 'Highlight' : 'Note'}</span> ${n.kind === 'highlight' ? `<mark class="rn rn-${esc(n.color)}">${esc(n.quote)}</mark>` : esc(n.body)}<br><span class="tiny muted">${n.mine ? 'You' : esc(n.author_name)} · ${esc(fmtTs(n.created_at))}${n.anchor ? ` · <a href="#" data-goto="${esc(n.anchor)}">show in Brief</a>` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">No notes yet. Use “Add note”, “Feedback” or select text to highlight.</p>'}`)
+  $('[data-close]', m).addEventListener('click', () => m.remove())
+  $$('[data-goto]', m).forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); m.remove(); document.getElementById(a.dataset.goto)?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }))
+}
+async function adminNotes(av, kind = '') {
+  const { notes } = await api(`/api/admin/notes${kind ? '?kind=' + kind : ''}`)
+  av.innerHTML = `<section class="panel"><div class="row"><h2 style="margin:0">Notes & feedback</h2><span class="spacer"></span>
+      <div class="subnav" role="group">${[['', 'All'], ['feedback', 'Feedback'], ['note', 'Notes'], ['highlight', 'Highlights']].map(([k, l]) => `<button type="button" data-k="${k}" aria-pressed="${k === kind}">${l}</button>`).join('')}</div></div>
+    <p class="small muted">Readers' private notes, highlights and feedback. Each reader sees only their own; administrators see everyone's with the author's name and email.</p>
+    <div class="table-wrap"><table class="data"><thead><tr><th>When</th><th>Who</th><th>Type</th><th>Edition</th><th>Text</th><th></th></tr></thead><tbody>
+    ${notes.map((n) => `<tr><td class="small nowrap">${esc(fmtTs(n.created_at))}</td><td><b>${esc(n.author_name)}</b><br><span class="tiny muted">${esc(n.author_email)}</span></td>
+      <td><span class="chip ${n.kind === 'feedback' ? 'chip-mmc' : 'chip-grey'}">${esc(n.kind)}</span>${n.kind === 'feedback' ? `<br><span class="tiny ${n.status === 'done' ? 'muted' : ''}">${n.status === 'done' ? 'done' : 'open'}</span>` : ''}</td>
+      <td class="small"><a href="#/${esc(n.type || 'daily')}/${esc(n.edition_id)}/report" data-jumpnote="${esc(n.anchor)}">${esc(n.edition_date ? fmtDate(n.edition_date) : n.edition_id)}</a></td>
+      <td class="small">${n.kind === 'highlight' ? `<mark class="rn rn-${esc(n.color)}">${esc(n.quote)}</mark>` : esc(n.body)}</td>
+      <td class="nowrap">${n.kind === 'feedback' ? `<button class="btn btn-sm" data-done="${esc(n.id)}" data-st="${n.status === 'done' ? 'open' : 'done'}">${n.status === 'done' ? 'Reopen' : 'Mark done'}</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Nothing yet.</td></tr>'}</tbody></table></div></section>`
+  $$('[data-k]', av).forEach((b) => b.addEventListener('click', () => adminNotes(av, b.dataset.k)))
+  $$('[data-done]', av).forEach((b) => b.addEventListener('click', async () => { await api(`/api/notes/${b.dataset.done}`, { method: 'PUT', body: { status: b.dataset.st } }); adminNotes(av, kind) }))
+}

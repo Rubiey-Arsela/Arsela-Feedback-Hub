@@ -137,3 +137,10 @@ function mk(y: number, mo: number, d: number, ambiguous: boolean): ParsedDate | 
 export function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
+
+export function b64(buf: ArrayBuffer): string {
+  const a = new Uint8Array(buf)
+  let s = ''
+  for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode(...a.subarray(i, i + 0x8000))
+  return btoa(s)
+}

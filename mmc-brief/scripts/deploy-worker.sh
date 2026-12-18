@@ -37,6 +37,7 @@ cat > wrangler.worker.json <<JSON
   "workers_dev": true,
   "d1_databases": [{ "binding": "DB", "database_name": "$DB", "database_id": "$DB_ID", "migrations_dir": "migrations" }],
   "r2_buckets": [{ "binding": "R2", "bucket_name": "$BUCKET" }],
+  "ai": { "binding": "AI" },
   "vars": { "APP_ENV": "${APP_ENV:-demo}" }
 }
 JSON

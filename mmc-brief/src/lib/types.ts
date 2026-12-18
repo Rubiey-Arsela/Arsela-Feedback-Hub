@@ -9,6 +9,7 @@ export type Bindings = {
   OPENAI_BASE_URL?: string
   OPENAI_MODEL?: string
   GEMINI_API_KEY?: string
+  AI?: Ai
 }
 
 export type Role = 'reader' | 'gsc_editor' | 'gsc_approver' | 'mv_editor' | 'workspace_admin' | 'platform_admin'
@@ -63,6 +64,8 @@ export interface DailyHighlight {
   cluster?: string
   ai_draft?: boolean // Brief/Insight drafted by AI — must be reviewed before publication
   ai_reviewed?: boolean
+  added_by?: string // set when GSC added the item one by one (Add news)
+  source_attachment?: string | null // uploaded PDF/screenshot of the article
 }
 
 export interface MediaRow {
@@ -97,7 +100,7 @@ export interface DailyData {
   tables_supplied?: boolean // false = report had no media tables (shown as 'not supplied', never as zero coverage)
   attachments_expected?: number
   notes?: string
-  digest?: DailyDigest // S1 Daily News — AI-compiled, separate from GSC content
+  digest?: DailyDigest // wider business news — AI-compiled, shown with its own label
 }
 
 export interface DigestItem {
@@ -106,7 +109,7 @@ export interface DigestItem {
   headline: string
   pillars: string[]
   what: string
-  impact: string // the digest's own "S1 impact"/"S1 angle" — AI-generated assessment
+  impact: string // the digest's own impact line — AI-generated assessment
   source: string
   source_date: string
   company_ids: string[]
@@ -187,7 +190,8 @@ export interface Indicator {
   label: string
   unit?: string
   direction_bad?: string
-  series: { date: string; value: number }[]
+  series: { date: string; value: number; display?: string }[]
   note?: string
   source?: string
+  group?: string
 }
