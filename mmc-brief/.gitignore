@@ -5,3 +5,4 @@ dist/
 seed/local/
 migrations/*_local_*.sql
 *.local.sql
+wrangler.worker.json

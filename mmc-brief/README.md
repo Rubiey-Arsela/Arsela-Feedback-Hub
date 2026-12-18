@@ -59,6 +59,8 @@ The bootstrap admin code works only until a real platform-admin code exists. To 
 MMCB_EMAIL=you@arselaresources.com.au MMCB_ADMIN_CODE=... node scripts/load-gsc.mjs --base http://127.0.0.1:8788 --file seed/local/gsc.txt --dates 2026-12-18,2026-12-17 --publish
 ```
 
+Loading the S1 digest works the same way: `node scripts/load-s1.mjs --base <url> --file seed/local/s1.pdf --publish`. In a cloud session, set `NODE_USE_ENV_PROXY=1` so Node's fetch uses the proxy.
+
 Tests (the server must be running; this creates and then revokes throw-away codes):
 
 ```bash
@@ -106,14 +108,14 @@ Optional: `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` (weekly PDF extrac
 4. Issue the first codes straight into D1. Each code is printed once:
 
 ```bash
-node scripts/create-code.mjs --remote --label "Platform admin — <name>" --roles platform_admin --email <work email>
+node scripts/create-code.mjs --remote --config wrangler.worker.json --label "Platform admin — <name>" --roles platform_admin --email <work email>
 ```
 
 ```bash
-node scripts/create-code.mjs --remote --label "MMC Daily Brief readers" --roles reader --types daily --code <chosen code>
+node scripts/create-code.mjs --remote --config wrangler.worker.json --label "MMC Daily Brief readers" --roles reader --types daily --code <chosen code>
 ```
 
-5. Deploy: `npm run deploy`. In Claude cloud sessions `wrangler pages deploy` fails at the asset upload step, because the network proxy replaces the upload token. There, upload the built `_worker.js` with static files embedded through the Pages deployments API instead.
+5. Deploy. The live review site is a Worker with static files embedded: `CLOUDFLARE_ACCOUNT_ID=... ./scripts/deploy-worker.sh`. It creates or reuses its own D1 and R2, applies migrations and deploys to `https://mmc-group-brief.<subdomain>.workers.dev`. For Pages instead: `npm run deploy`. In Claude cloud sessions `wrangler pages deploy` fails at the asset upload step, because the network proxy replaces the upload token. There, upload the built `_worker.js` with static files embedded through the Pages deployments API instead.
 
 Rollback: Pages keeps previous deployments, so you can promote an older one from the dashboard. Editions keep every published version: use Admin → Editions → Restore.
 

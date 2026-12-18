@@ -17,6 +17,7 @@ import {
 import { ask, buildDocs, recognisedTerms, searchArchive } from './lib/ask'
 import { parseGscReport } from './lib/importer'
 import { parseS1Digest } from './lib/digest'
+import { EMBEDDED } from './embedded-static'
 import { detectWeeklyDates, draftBriefInsight, extractWeekly, pdfToLines, pdfToText } from './lib/weeklyPdf'
 import { exportDailyDocx, exportWeeklyDocx } from './lib/export'
 import { normaliseCode, dailyId, deviceFrom, generateAccessCode, nowSql, randomToken, safeJson, sha256Hex, weeklyId } from './lib/util'
@@ -39,6 +40,14 @@ app.use('*', async (c, next) => {
   if (!c.res.headers.get('Cache-Control')) c.header('Cache-Control', 'no-store')
 })
 app.use('/api/*', originGuard)
+
+// Static files embedded in the Worker build (empty on Pages, where public/ is served directly).
+app.get('*', async (c, next) => {
+  const hit = EMBEDDED[new URL(c.req.url).pathname]
+  if (!hit) return next()
+  const bytes = Uint8Array.from(atob(hit[1]), (ch) => ch.charCodeAt(0))
+  return new Response(bytes, { headers: { 'Content-Type': hit[0], 'Cache-Control': 'public, max-age=3600' } })
+})
 
 const html = (c: Context<AppEnv>, body: string) => c.html(body, 200, { 'Cache-Control': 'no-store' })
 

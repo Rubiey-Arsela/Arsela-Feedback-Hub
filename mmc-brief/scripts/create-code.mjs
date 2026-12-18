@@ -46,6 +46,6 @@ const sql = `INSERT INTO access_codes (id, label, code_hash, code_hint, roles, w
   q(randomUUID()), q(label), q(hash), q(hint), q(JSON.stringify(roles)), q(JSON.stringify(ws)), q(JSON.stringify(types)),
   days ? `datetime('now','+${days} days')` : 'NULL', q('create-code script'), q(email),
 ].join(', ')});`
-execFileSync('npx', ['wrangler', 'd1', 'execute', 'mmc-group-brief-db', target, '--command', sql], { stdio: ['ignore', 'ignore', 'inherit'] })
+execFileSync('npx', ['wrangler', 'd1', 'execute', 'mmc-group-brief-db', target, ...(opt('config') ? ['--config', opt('config')] : []), '--command', sql], { stdio: ['ignore', 'ignore', 'inherit'] })
 console.log(`Created "${label}" (${roles.join(', ')}; ${ws.join(' + ')}; ${types.join(' + ')}${email ? '; only for ' + email : ''}).`)
 console.log(`Code: ${code}   — shown once; it is stored only as a hash.`)
