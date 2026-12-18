@@ -18,7 +18,7 @@ import { ask, buildDocs, recognisedTerms, searchArchive } from './lib/ask'
 import { parseGscReport } from './lib/importer'
 import { parseDigest, byArticleDate } from './lib/digest'
 import { readLink, draftNews, type NewsSource } from './lib/newsReader'
-import { EMBEDDED } from './embedded-static'
+import { EMBEDDED, ASSET_VERSION } from './embedded-static'
 import { detectWeeklyDates, draftBriefInsight, extractWeekly, pdfToLines, pdfToText } from './lib/weeklyPdf'
 import { exportDailyDocx, exportWeeklyDocx } from './lib/export'
 import { b64, normaliseCode, dailyId, deviceFrom, generateAccessCode, nowSql, randomToken, safeJson, sha256Hex, weeklyId } from './lib/util'
@@ -47,10 +47,14 @@ app.get('*', async (c, next) => {
   const hit = EMBEDDED[new URL(c.req.url).pathname]
   if (!hit) return next()
   const bytes = Uint8Array.from(atob(hit[1]), (ch) => ch.charCodeAt(0))
-  return new Response(bytes, { headers: { 'Content-Type': hit[0], 'Cache-Control': 'public, max-age=3600' } })
+  // Versioned links (?v=) can be cached for long; unversioned requests must revalidate.
+  const u = new URL(c.req.url)
+  const cache = u.searchParams.get('v') === ASSET_VERSION ? 'public, max-age=31536000, immutable' : /\.(css|js)$/.test(u.pathname) ? 'no-cache' : 'public, max-age=3600'
+  return new Response(bytes, { headers: { 'Content-Type': hit[0], 'Cache-Control': cache } })
 })
 
-const html = (c: Context<AppEnv>, body: string) => c.html(body, 200, { 'Cache-Control': 'no-store' })
+const html = (c: Context<AppEnv>, body: string) =>
+  c.html(body.replace(/\/static\/app\.(css|js)"/g, `/static/app.$1?v=${ASSET_VERSION}"`), 200, { 'Cache-Control': 'no-store' })
 
 // ------------------------------------------------------------------ pages
 app.get('/login', (c) => html(c, loginHtml as string))
