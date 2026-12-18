@@ -1,0 +1,710 @@
+// MMC Group Brief — Hono app on Cloudflare Pages (D1 + R2).
+// Every /api route except sign-in requires a session; all report content is
+// entitlement-filtered server-side before it is returned.
+
+import { Hono } from 'hono'
+import type { Context } from 'hono'
+import type { AppEnv, DailyData, EditionRow, Indicator, ReportType, Role, Session, WeeklyData, Workspace } from './lib/types'
+import { REPORT_TYPES, ROLES, WORKSPACES } from './lib/types'
+import {
+  audit, can, canEdit, canPublish, clearSessionCookie, isStaff, loadSession, login, originGuard, permissionsOf, requirePerm,
+  requireSession, sessionCookie, hashCode, allowedDomains, emailDomainOk,
+} from './lib/auth'
+import {
+  dailyView, emptyDaily, emptyWeekly, filterDaily, loadTaxonomy, meta, publishedBody, readerEditions, validateForPublish, weeklyView,
+  type Taxonomy,
+} from './lib/editions'
+import { ask, buildDocs, recognisedTerms, searchArchive } from './lib/ask'
+import { parseGscReport } from './lib/importer'
+import { detectWeeklyDates, draftBriefInsight, extractWeekly, pdfToText } from './lib/weeklyPdf'
+import { exportDailyDocx, exportWeeklyDocx } from './lib/export'
+import { normaliseCode, dailyId, deviceFrom, generateAccessCode, nowSql, randomToken, safeJson, sha256Hex, weeklyId } from './lib/util'
+// @ts-ignore — raw HTML imports (Vite)
+import appHtml from './ui/app.html?raw'
+// @ts-ignore
+import loginHtml from './ui/login.html?raw'
+
+const app = new Hono<AppEnv>()
+
+// ------------------------------------------------------------- hardening
+app.use('*', async (c, next) => {
+  await next()
+  c.header('X-Robots-Tag', 'noindex, nofollow, noarchive')
+  c.header('X-Content-Type-Options', 'nosniff')
+  c.header('Referrer-Policy', 'same-origin')
+  c.header('X-Frame-Options', 'DENY')
+  c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+  c.header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+  if (!c.res.headers.get('Cache-Control')) c.header('Cache-Control', 'no-store')
+})
+app.use('/api/*', originGuard)
+
+const html = (c: Context<AppEnv>, body: string) => c.html(body, 200, { 'Cache-Control': 'no-store' })
+
+// ------------------------------------------------------------------ pages
+app.get('/login', (c) => html(c, loginHtml as string))
+app.get('/', async (c) => {
+  const s = await loadSession(c.env, c.req.raw)
+  if (!s) return c.redirect('/login')
+  return html(c, appHtml as string)
+})
+// Protected share link: resolves to a view, but never bypasses sign-in or entitlements.
+app.get('/s/:token', async (c) => {
+  const token = c.req.param('token')
+  const s = await loadSession(c.env, c.req.raw)
+  if (!s) return c.redirect(`/login?next=${encodeURIComponent('/s/' + token)}`)
+  const link = await c.env.DB.prepare("SELECT * FROM share_links WHERE token = ? AND revoked = 0 AND expires_at > datetime('now')").bind(token).first<any>()
+  if (!link) return c.redirect('/?notice=share_expired')
+  const row = await c.env.DB.prepare('SELECT * FROM editions WHERE id = ?').bind(link.edition_id).first<EditionRow>()
+  if (!row || !s.report_types.includes(row.type) || (!row.published_data && row.status !== 'placeholder') || row.withdrawn) return c.redirect('/?notice=share_no_access')
+  return c.redirect(`/#/${row.type}/${row.id}/${encodeURIComponent(link.view || 'summary')}`)
+})
+
+// ------------------------------------------------------------------- auth
+app.post('/api/login', async (c) => {
+  const b = await c.req.json<any>().catch(() => ({}))
+  const r = await login(c, b.name, b.code, b.email)
+  if (!r.ok) return c.json({ ok: false, error: r.error }, r.status as 400)
+  c.header('Set-Cookie', sessionCookie(r.token, r.maxAge))
+  return c.json({ ok: true })
+})
+app.post('/api/logout', async (c) => {
+  const s = await loadSession(c.env, c.req.raw)
+  if (s) {
+    await c.env.DB.prepare('UPDATE sessions SET revoked = 1 WHERE id = ?').bind(s.id).run()
+    await audit(c.env.DB, s.name, 'logout', '', '', s.id.slice(0, 12))
+  }
+  c.header('Set-Cookie', clearSessionCookie())
+  return c.json({ ok: true })
+})
+
+const api = new Hono<AppEnv>()
+api.use('*', requireSession())
+
+async function settingJson<T>(db: D1Database, key: string, fallback: T): Promise<T> {
+  const r = await db.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first<{ value: string }>()
+  return safeJson<T>(r?.value, fallback)
+}
+async function settingNum(db: D1Database, key: string, fallback: number) {
+  const r = await db.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first<{ value: string }>()
+  return parseInt(r?.value || '', 10) || fallback
+}
+
+api.get('/me', (c) => {
+  const s = c.get('session')
+  return c.json({ ok: true, name: s.name, email: s.email, roles: s.roles, workspaces: s.workspaces, report_types: s.report_types, permissions: permissionsOf(s), expires_at: s.expires_at, env: c.env.APP_ENV || 'demo' })
+})
+
+api.get('/bootstrap', async (c) => {
+  const s = c.get('session')
+  const tax = await loadTaxonomy(c.env.DB)
+  const rows = await readerEditions(c.env.DB, s)
+  return c.json({
+    ok: true,
+    companies: tax.companies.filter((x) => x.group_id !== 'external' && s.workspaces.includes(x.group_id as Workspace)).map(({ id, name, group_id, parent, sector, confirmed }) => ({ id, name, group: group_id, parent, sector, confirmed })),
+    sectors: tax.sectors.filter((x) => s.workspaces.includes(x.group as Workspace)),
+    editions: rows.map(meta),
+    features: { tts: !!c.env.GEMINI_API_KEY, ai: !!c.env.OPENAI_API_KEY },
+  })
+})
+
+async function previousPublished(db: D1Database, s: Session, row: EditionRow, n: number, tax: Taxonomy) {
+  const prev = (await readerEditions(db, s, row.type)).filter((r) => r.edition_date < row.edition_date && r.published_data).slice(0, n)
+  return prev.map((r) => ({ row: r, data: publishedBody(r, s, tax) as any }))
+}
+
+async function getReaderEdition(c: Context<AppEnv>, id: string): Promise<EditionRow | null> {
+  const s = c.get('session')
+  const row = await c.env.DB.prepare('SELECT * FROM editions WHERE id = ?').bind(id).first<EditionRow>()
+  if (!row || row.withdrawn || !s.report_types.includes(row.type)) return null
+  if (!row.published_data && row.status !== 'placeholder') return null
+  return row
+}
+
+api.get('/edition/:id', async (c) => {
+  const s = c.get('session')
+  const row = await getReaderEdition(c, c.req.param('id'))
+  if (!row) return c.json({ ok: false, error: 'Edition not found or not available to you.' }, 404)
+  const m = meta(row)
+  if (!row.published_data) return c.json({ ok: true, meta: m, view: null })
+  const tax = await loadTaxonomy(c.env.DB)
+  if (row.type === 'daily') {
+    const prev = await previousPublished(c.env.DB, s, row, 3, tax)
+    return c.json({ ok: true, meta: m, view: dailyView(publishedBody(row, s, tax) as DailyData, prev) })
+  }
+  const prev = await previousPublished(c.env.DB, s, row, 1, tax)
+  const order = await settingJson<string[]>(c.env.DB, 'weekly_sections', [])
+  return c.json({ ok: true, meta: m, view: weeklyView(tax, publishedBody(row, s, tax) as WeeklyData, order, prev[0] || null) })
+})
+
+api.get('/trends', async (c) => {
+  const s = c.get('session')
+  const type = (c.req.query('type') || 'daily') as ReportType
+  const tax = await loadTaxonomy(c.env.DB)
+  const rows = (await readerEditions(c.env.DB, s, type)).filter((r) => r.published_data).reverse()
+  if (type === 'daily') {
+    const editions = rows.map((r) => {
+      const d = publishedBody(r, s, tax) as DailyData
+      const v = dailyView(d, [])
+      return { id: r.id, edition_date: r.edition_date, is_demo: !!r.is_demo, stats: v.stats, company_counts: v.company_counts }
+    })
+    // Missing editions in the covered date range are listed, never shown as zero-news days.
+    const missing: string[] = []
+    if (editions.length > 1) {
+      for (let t = Date.parse(editions[0].edition_date); t <= Date.parse(editions[editions.length - 1].edition_date); t += 864e5) {
+        const d = new Date(t).toISOString().slice(0, 10)
+        if (!editions.some((e) => e.edition_date === d)) missing.push(d)
+      }
+    }
+    return c.json({ ok: true, type, editions, missing, companies: tax.companies.filter((x) => s.workspaces.includes(x.group_id as Workspace)).map((x) => ({ id: x.id, name: x.name, group: x.group_id })) })
+  }
+  const indicators = await settingJson<Indicator[]>(c.env.DB, 'macro_indicators', [])
+  const trends = await settingJson<any[]>(c.env.DB, 'weekly_trends', [])
+  return c.json({
+    ok: true, type, indicators,
+    trends: trends.filter((t) => !(t.entities || []).length || (t.entities || []).some((e: string) => s.workspaces.includes(tax.byId[e]?.group as Workspace))),
+    editions: rows.map((r) => {
+      const w = publishedBody(r, s, tax) as WeeklyData
+      return { id: r.id, edition_date: r.edition_date, items: w.items.length, mmc: w.items.filter((i) => /^MMC Group/.test(i.section)).length, albukhary: w.items.filter((i) => /^ALBUKHARY/.test(i.section)).length }
+    }),
+  })
+})
+
+async function countTerms(c: Context<AppEnv>, terms: string[], type: string) {
+  const day = new Date().toISOString().slice(0, 10)
+  for (const term of terms) {
+    await c.env.DB.prepare('INSERT INTO search_terms (day, report_type, term, count, is_sample) VALUES (?,?,?,1,0) ON CONFLICT(day, report_type, term, is_sample) DO UPDATE SET count = count + 1')
+      .bind(day, type || 'all', term).run()
+  }
+}
+
+async function docsFor(c: Context<AppEnv>, tax: Taxonomy) {
+  const s = c.get('session')
+  const rows = (await readerEditions(c.env.DB, s)).filter((r) => r.published_data)
+  return buildDocs(tax, rows, s)
+}
+
+function filtersFrom(o: any, s: Session) {
+  const rt = REPORT_TYPES.includes(o.report_type) ? o.report_type : ''
+  const group = s.workspaces.includes(o.group) ? o.group : ''
+  return { report_type: rt, group, company: typeof o.company === 'string' ? o.company.slice(0, 40) : '', from: /^\d{4}-\d{2}-\d{2}$/.test(o.from || '') ? o.from : '', to: /^\d{4}-\d{2}-\d{2}$/.test(o.to || '') ? o.to : '' }
+}
+
+api.post('/ask', async (c) => {
+  const s = c.get('session')
+  const b = await c.req.json<any>().catch(() => ({}))
+  const tax = await loadTaxonomy(c.env.DB)
+  const indicators = await settingJson<Indicator[]>(c.env.DB, 'macro_indicators', [])
+  const f = filtersFrom(b.filters || {}, s)
+  const result = ask(tax, await docsFor(c, tax), indicators, String(b.question || ''), f)
+  await countTerms(c, result.terms, f.report_type)
+  await c.env.DB.prepare('INSERT INTO events (session_id, report_type, action, detail, device) VALUES (?,?,?,?,?)').bind(s.id, f.report_type, 'ask', result.status, s.device).run()
+  return c.json({ ok: true, result })
+})
+
+api.get('/search', async (c) => {
+  const s = c.get('session')
+  const tax = await loadTaxonomy(c.env.DB)
+  const q = (c.req.query('q') || '').slice(0, 200)
+  const f = filtersFrom(c.req.query(), s)
+  const hits = searchArchive(await docsFor(c, tax), q, f, tax)
+  if (q) {
+    await countTerms(c, recognisedTerms(tax, await settingJson<Indicator[]>(c.env.DB, 'macro_indicators', []), q), f.report_type)
+    await c.env.DB.prepare('INSERT INTO events (session_id, report_type, action, detail, device) VALUES (?,?,?,?,?)').bind(s.id, f.report_type, 'search', '', s.device).run()
+  }
+  return c.json({ ok: true, query: q, hits })
+})
+
+const TRACK: Record<string, RegExp> = {
+  open_edition: /^$/,
+  view_tab: /^(summary|report|ask|trends|indicators|archive|watchlist|admin)$/,
+  filter_company: /^[a-z0-9_]{2,40}$/,
+  filter_group: /^(all|mmc|albukhary)$/,
+  view_mode: /^(cards|table|wording)$/,
+  export: /^(docx_summary|docx_full|print)$/,
+  share: /^(whatsapp|telegram|copy|email)$/,
+}
+api.post('/track', async (c) => {
+  const s = c.get('session')
+  const b = await c.req.json<any>().catch(() => ({}))
+  const action = String(b.action || '')
+  const detail = String(b.detail || '')
+  if (!TRACK[action] || !TRACK[action].test(detail)) return c.json({ ok: false }, 400)
+  const edition = /^[DW]-\d{4}-\d{2}(-\d{2})?$/.test(b.edition_id || '') ? b.edition_id : ''
+  const rt = REPORT_TYPES.includes(b.report_type) ? b.report_type : ''
+  await c.env.DB.prepare('INSERT INTO events (session_id, report_type, edition_id, action, detail, device) VALUES (?,?,?,?,?,?)').bind(s.id, rt, edition, action, detail, s.device).run()
+  return c.json({ ok: true })
+})
+
+api.get('/export/:file', async (c) => {
+  const s = c.get('session')
+  const m = c.req.param('file').match(/^([DW]-[\d-]+)\.docx$/)
+  if (!m) return c.json({ ok: false, error: 'unknown export' }, 404)
+  const row = await getReaderEdition(c, m[1])
+  if (!row || !row.published_data) return c.json({ ok: false, error: 'Edition not found or not available to you.' }, 404)
+  const tax = await loadTaxonomy(c.env.DB)
+  const mode = c.req.query('mode') === 'full' ? 'full' : 'summary'
+  let bytes: Uint8Array
+  if (row.type === 'daily') bytes = await exportDailyDocx(meta(row), publishedBody(row, s, tax) as DailyData, tax, mode)
+  else {
+    const order = await settingJson<string[]>(c.env.DB, 'weekly_sections', [])
+    const v = weeklyView(tax, publishedBody(row, s, tax) as WeeklyData, order, null)
+    bytes = await exportWeeklyDocx(meta(row), v.data, v.sections)
+  }
+  await audit(c.env.DB, s.name, 'export', row.id, `docx ${mode}`, s.id.slice(0, 12))
+  await c.env.DB.prepare('INSERT INTO events (session_id, report_type, edition_id, action, detail, device) VALUES (?,?,?,?,?,?)').bind(s.id, row.type, row.id, 'export', `docx_${mode}`, s.device).run()
+  return new Response(bytes as unknown as BodyInit, {
+    headers: {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'Content-Disposition': `attachment; filename="MMC-${row.type === 'daily' ? 'Daily' : 'Weekly'}-Brief-${row.id}${mode === 'full' ? '-full' : ''}.docx"`,
+      'Cache-Control': 'private, no-store',
+    },
+  })
+})
+
+api.post('/share', async (c) => {
+  const s = c.get('session')
+  const b = await c.req.json<any>().catch(() => ({}))
+  const row = await getReaderEdition(c, String(b.edition_id || ''))
+  if (!row) return c.json({ ok: false, error: 'Edition not available.' }, 404)
+  const view = /^(summary|report|ask|trends|indicators|archive|watchlist)$/.test(b.view) ? b.view : 'summary'
+  const token = randomToken(12)
+  await c.env.DB.prepare('INSERT INTO share_links (token, edition_id, view, created_by, expires_at) VALUES (?,?,?,?,?)').bind(token, row.id, view, s.name, nowSql(14 * 86400)).run()
+  await audit(c.env.DB, s.name, 'share_link', row.id, view, s.id.slice(0, 12))
+  return c.json({ ok: true, url: `${new URL(c.req.url).origin}/s/${token}`, expires_days: 14 })
+})
+
+api.get('/attachments/:id', async (c) => {
+  const s = c.get('session')
+  const a = await c.env.DB.prepare('SELECT * FROM attachments WHERE id = ?').bind(c.req.param('id')).first<any>()
+  if (!a) return c.json({ ok: false, error: 'not found' }, 404)
+  const row = isStaff(s) ? await c.env.DB.prepare('SELECT * FROM editions WHERE id = ?').bind(a.edition_id).first<EditionRow>() : await getReaderEdition(c, a.edition_id)
+  if (!row || !s.report_types.includes(row.type)) return c.json({ ok: false, error: 'not found' }, 404)
+  const obj = await c.env.R2.get(a.r2_key)
+  if (!obj) return c.json({ ok: false, error: 'file missing' }, 404)
+  await audit(c.env.DB, s.name, 'attachment_open', a.id, a.name, s.id.slice(0, 12))
+  return new Response(obj.body, { headers: { 'Content-Type': a.content_type, 'Content-Disposition': `inline; filename="${a.name.replace(/"/g, '')}"`, 'Cache-Control': 'private, no-store' } })
+})
+
+// =================================================================== admin
+const admin = new Hono<AppEnv>()
+admin.use('*', requirePerm('admin_area'))
+
+admin.get('/editions', async (c) => {
+  const s = c.get('session')
+  const types = REPORT_TYPES.filter((t) => canEdit(s, t) || canPublish(s, t))
+  if (!types.length) return c.json({ ok: true, editions: [] })
+  const rows = (await c.env.DB.prepare(`SELECT id, type, edition_date, title, owner, status, is_demo, demo_note, version, published_version, withdrawn, submitted_by, approved_by, published_at, updated_at, (published_data IS NOT NULL) AS has_published FROM editions WHERE type IN (${types.map(() => '?').join(',')}) ORDER BY edition_date DESC`).bind(...types).all()).results
+  return c.json({ ok: true, editions: rows })
+})
+
+async function editableRow(c: Context<AppEnv>, id: string, needPublish = false) {
+  const s = c.get('session')
+  const row = await c.env.DB.prepare('SELECT * FROM editions WHERE id = ?').bind(id).first<EditionRow>()
+  if (!row) return { error: c.json({ ok: false, error: 'Edition not found.' }, 404) }
+  const allowed = needPublish ? canPublish(s, row.type) : canEdit(s, row.type) || canPublish(s, row.type)
+  if (!allowed) return { error: c.json({ ok: false, error: 'You do not have permission for this edition.' }, 403) }
+  return { row }
+}
+
+admin.get('/edition/:id', async (c) => {
+  const r = await editableRow(c, c.req.param('id'))
+  if (r.error) return r.error
+  const revs = (await c.env.DB.prepare('SELECT id, version, status, action, actor, note, ts FROM edition_revisions WHERE edition_id = ? ORDER BY id DESC LIMIT 50').bind(r.row!.id).all()).results
+  const atts = (await c.env.DB.prepare('SELECT id, name, size, content_type, ts FROM attachments WHERE edition_id = ?').bind(r.row!.id).all()).results
+  const { published_data, ...rest } = r.row!
+  return c.json({ ok: true, edition: { ...rest, data: safeJson(r.row!.data, {}), source_file: safeJson(r.row!.source_file, null) }, revisions: revs, attachments: atts, issues: validateForPublish(r.row!.type, safeJson(r.row!.data, r.row!.type === 'daily' ? emptyDaily() : emptyWeekly())) })
+})
+
+function shapeCheck(type: ReportType, d: any): string | null {
+  if (!d || typeof d !== 'object') return 'Body must be a JSON object.'
+  if (type === 'daily') {
+    for (const k of ['highlights', 'front_page', 'mmc_table', 'others_table']) if (!Array.isArray(d[k])) return `"${k}" must be an array.`
+  } else {
+    for (const k of ['speed_read', 'pulse', 'items', 'watchlist']) if (!Array.isArray(d[k])) return `"${k}" must be an array.`
+    if (typeof d.exec_summary !== 'string') return '"exec_summary" must be text.'
+  }
+  return null
+}
+
+async function writeWorking(c: Context<AppEnv>, row: EditionRow, data: any, action: string, note: string, extra: Partial<EditionRow> = {}) {
+  const s = c.get('session')
+  const json = JSON.stringify(data)
+  const hash = await sha256Hex(json)
+  const version = row.version + 1
+  // Replacing demo content with real content takes the demo snapshot offline.
+  const clearDemo = row.is_demo && action === 'import'
+  await c.env.DB.prepare(
+    `UPDATE editions SET data = ?, content_hash = ?, version = ?, status = 'draft', updated_at = datetime('now'), is_demo = ?, demo_note = ?,
+     published_data = ?, published_version = ?, source_file = COALESCE(?, source_file), period_start = COALESCE(?, period_start), period_end = COALESCE(?, period_end) WHERE id = ?`,
+  ).bind(json, hash, version, clearDemo ? 0 : row.is_demo, clearDemo ? '' : row.demo_note, clearDemo ? null : row.published_data, clearDemo ? null : row.published_version,
+    (extra.source_file as string) ?? null, extra.period_start ?? null, extra.period_end ?? null, row.id).run()
+  await c.env.DB.prepare('INSERT INTO edition_revisions (edition_id, version, status, data, action, actor, note) VALUES (?,?,?,?,?,?,?)').bind(row.id, version, 'draft', json, action, s.name, note.slice(0, 300)).run()
+  await audit(c.env.DB, s.name, `edition_${action}`, row.id, note, s.id.slice(0, 12))
+  return version
+}
+
+admin.put('/edition/:id', async (c) => {
+  const r = await editableRow(c, c.req.param('id'))
+  if (r.error) return r.error
+  if (!canEdit(c.get('session'), r.row!.type)) return c.json({ ok: false, error: 'Editing requires an editor role.' }, 403)
+  const b = await c.req.json<any>().catch(() => null)
+  const err = shapeCheck(r.row!.type, b?.data)
+  if (err) return c.json({ ok: false, error: err }, 400)
+  const version = await writeWorking(c, r.row!, b.data, 'edit', String(b.note || 'Edited'))
+  return c.json({ ok: true, version, issues: validateForPublish(r.row!.type, b.data) })
+})
+
+admin.post('/edition/:id/:action', async (c) => {
+  const s = c.get('session')
+  const action = c.req.param('action')
+  const needPublish = ['approve', 'publish', 'withdraw', 'restore', 'revert'].includes(action)
+  const r = await editableRow(c, c.req.param('id'), needPublish)
+  if (r.error) return r.error
+  const row = r.row!
+  const data = safeJson<any>(row.data, {})
+  const b = await c.req.json<any>().catch(() => ({}))
+  const db = c.env.DB
+  const rev = (status: string, d = row.data, v = row.version) =>
+    db.prepare('INSERT INTO edition_revisions (edition_id, version, status, data, action, actor, note) VALUES (?,?,?,?,?,?,?)').bind(row.id, v, status, d, action, s.name, String(b.note || '').slice(0, 300)).run()
+  const warnings: string[] = []
+  if (action === 'submit') {
+    const issues = validateForPublish(row.type, data)
+    if (issues.length) return c.json({ ok: false, error: 'Resolve these issues before submitting.', issues }, 422)
+    await db.prepare("UPDATE editions SET status = 'in_review', submitted_by = ?, updated_at = datetime('now') WHERE id = ?").bind(s.name, row.id).run()
+    await rev('in_review')
+  } else if (action === 'approve') {
+    if (row.status !== 'in_review') return c.json({ ok: false, error: 'Only an edition in review can be approved.' }, 409)
+    if (row.submitted_by && row.submitted_by.toLowerCase() === s.name.toLowerCase()) warnings.push('Approved by the same person who submitted it.')
+    await db.prepare("UPDATE editions SET status = 'approved', approved_by = ?, updated_at = datetime('now') WHERE id = ?").bind(s.name, row.id).run()
+    await rev('approved')
+  } else if (action === 'publish') {
+    if (row.status !== 'approved') return c.json({ ok: false, error: 'Approve the edition before publishing.' }, 409)
+    const issues = validateForPublish(row.type, data)
+    if (issues.length) return c.json({ ok: false, error: 'This edition cannot be published yet.', issues }, 422)
+    await db.prepare("UPDATE editions SET status = 'published', published_data = data, published_version = version, withdrawn = 0, published_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").bind(row.id).run()
+    await rev('published')
+  } else if (action === 'withdraw') {
+    await db.prepare("UPDATE editions SET withdrawn = 1, updated_at = datetime('now') WHERE id = ?").bind(row.id).run()
+    await rev(row.status)
+  } else if (action === 'restore') {
+    await db.prepare("UPDATE editions SET withdrawn = 0, updated_at = datetime('now') WHERE id = ?").bind(row.id).run()
+    await rev(row.status)
+  } else if (action === 'revert') {
+    const target = await db.prepare("SELECT * FROM edition_revisions WHERE edition_id = ? AND version = ? AND status = 'published' ORDER BY id DESC LIMIT 1").bind(row.id, Number(b.version)).first<any>()
+    if (!target) return c.json({ ok: false, error: 'That version was never published, so it cannot be restored for readers.' }, 404)
+    await db.prepare("UPDATE editions SET published_data = ?, published_version = ?, withdrawn = 0, updated_at = datetime('now') WHERE id = ?").bind(target.data, target.version, row.id).run()
+    await rev('published', target.data, target.version)
+  } else if (action === 'return') {
+    await db.prepare("UPDATE editions SET status = 'draft', updated_at = datetime('now') WHERE id = ?").bind(row.id).run()
+    await rev('draft')
+  } else return c.json({ ok: false, error: 'Unknown action.' }, 400)
+  await audit(db, s.name, `edition_${action}`, row.id, String(b.note || ''), s.id.slice(0, 12))
+  return c.json({ ok: true, warnings })
+})
+
+// ---- Daily import (GSC report)
+async function importDaily(c: Context<AppEnv>, text: string, b: { edition_date?: string; mode?: string; replace?: boolean }, sourceFile: string | null) {
+  const s = c.get('session')
+  if (!canEdit(s, 'daily')) return c.json({ ok: false, error: 'Daily import requires a GSC editor role.' }, 403)
+  const tax = await loadTaxonomy(c.env.DB)
+  const result = parseGscReport(text, tax, { editionDate: /^\d{4}-\d{2}-\d{2}$/.test(b.edition_date || '') ? b.edition_date : undefined })
+  const id = result.edition_date ? dailyId(result.edition_date) : null
+  const existing = id ? await c.env.DB.prepare('SELECT * FROM editions WHERE id = ?').bind(id).first<EditionRow>() : null
+  const hash = await sha256Hex(JSON.stringify(result.data))
+  const compare = existing ? (() => {
+    const d = safeJson<DailyData>(existing.data, emptyDaily())
+    return { id: existing.id, status: existing.status, is_demo: !!existing.is_demo, published: !!existing.published_data, identical: existing.content_hash === hash, counts: { highlights: d.highlights.length, front_page: d.front_page.length, mmc_table: d.mmc_table.length, others_table: d.others_table.length } }
+  })() : null
+  if (b.mode !== 'save') return c.json({ ok: true, preview: result, edition_id: id, existing: compare })
+  if (!id || result.flags.some((f) => f.level === 'error')) return c.json({ ok: false, error: 'The import has blocking errors; nothing was saved.', preview: result }, 422)
+  if (existing && existing.content_hash === hash) return c.json({ ok: true, unchanged: true, edition_id: id, message: 'Identical to the stored working copy — nothing changed.' })
+  if (existing && !b.replace) return c.json({ ok: false, needs_confirmation: true, existing: compare, error: 'An edition for this date already exists. Confirm to replace its working copy.' }, 409)
+  const period = { period_start: result.data.mmc_table.concat(result.data.others_table).reduce((m, r) => (!m || r.date < m ? r.date : m), ''), period_end: result.edition_date! }
+  if (existing) {
+    await writeWorking(c, existing, result.data, 'import', `Imported GSC report (${result.stats.highlights} highlights, ${result.stats.mmc_table + result.stats.others_table} media records)`, { source_file: sourceFile as any, ...period })
+  } else {
+    await c.env.DB.prepare(`INSERT INTO editions (id, type, edition_date, period_start, period_end, title, owner, status, data, content_hash, version, source_file, created_by) VALUES (?, 'daily', ?, ?, ?, 'MMC Group Daily Media Monitoring', 'GSC', 'draft', ?, ?, 1, ?, ?)`)
+      .bind(id, result.edition_date, period.period_start, period.period_end, JSON.stringify(result.data), hash, sourceFile, s.name).run()
+    await c.env.DB.prepare('INSERT INTO edition_revisions (edition_id, version, status, data, action, actor, note) VALUES (?,1,?,?,?,?,?)').bind(id, 'draft', JSON.stringify(result.data), 'import', s.name, 'Imported GSC report').run()
+    await audit(c.env.DB, s.name, 'edition_import', id, 'new daily edition', s.id.slice(0, 12))
+  }
+  return c.json({ ok: true, edition_id: id, saved: true })
+}
+
+admin.post('/daily/import', async (c) => {
+  const b = await c.req.json<any>().catch(() => ({}))
+  if (typeof b.text !== 'string' || b.text.length > 400_000) return c.json({ ok: false, error: 'Paste the report text (max 400 KB).' }, 400)
+  return importDaily(c, b.text, b, null)
+})
+
+admin.post('/daily/import-file', async (c) => {
+  const form = await c.req.formData().catch(() => null)
+  const file = form?.get('file') as File | null
+  if (!file || typeof file === 'string') return c.json({ ok: false, error: 'Choose a file.' }, 400)
+  if (file.size > 20 * 1024 * 1024) return c.json({ ok: false, error: 'File too large (20 MB max).' }, 413)
+  const buf = await file.arrayBuffer()
+  let text: string
+  if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') text = (await pdfToText(buf)).text
+  else text = new TextDecoder().decode(buf)
+  let sourceFile: string | null = null
+  if (form!.get('mode') === 'save') {
+    const key = `daily-source/${crypto.randomUUID()}-${file.name.replace(/[^A-Za-z0-9._-]/g, '_')}`
+    await c.env.R2.put(key, buf, { httpMetadata: { contentType: file.type || 'application/octet-stream' } })
+    sourceFile = JSON.stringify({ name: file.name, r2_key: key, size: file.size })
+  }
+  return importDaily(c, text, { edition_date: String(form!.get('edition_date') || ''), mode: String(form!.get('mode') || 'preview'), replace: form!.get('replace') === 'true' }, sourceFile)
+})
+
+// ---- Weekly PDF upload
+admin.post('/weekly/upload', async (c) => {
+  const s = c.get('session')
+  if (!canEdit(s, 'weekly')) return c.json({ ok: false, error: 'Weekly upload requires the weekly editor role.' }, 403)
+  const form = await c.req.formData().catch(() => null)
+  const file = form?.get('file') as File | null
+  if (!file || typeof file === 'string' || !/\.pdf$/i.test(file.name)) return c.json({ ok: false, error: 'Choose a PDF file.' }, 400)
+  if (file.size > 20 * 1024 * 1024) return c.json({ ok: false, error: 'PDF too large (20 MB max).' }, 413)
+  const buf = await file.arrayBuffer()
+  const { text, pages } = await pdfToText(buf)
+  if (text.replace(/\s/g, '').length < 500) return c.json({ ok: false, error: 'The PDF has almost no extractable text (it may be scanned images). Nothing was saved.' }, 422)
+  const dates = detectWeeklyDates(text)
+  if (!dates.date) return c.json({ ok: false, error: 'No reporting date or period was found in the PDF text. Nothing was saved.', pages }, 422)
+  let extracted
+  try { extracted = await extractWeekly(c.env, text) } catch (e) { return c.json({ ok: false, error: (e as Error).message, detected: dates, pages }, 422) }
+  const id = weeklyId(dates.date)
+  const key = `weekly-source/${id}-${crypto.randomUUID()}.pdf`
+  await c.env.R2.put(key, buf, { httpMetadata: { contentType: 'application/pdf' } })
+  const sourceFile = JSON.stringify({ name: file.name, r2_key: key, size: file.size })
+  const existing = await c.env.DB.prepare('SELECT * FROM editions WHERE id = ?').bind(id).first<EditionRow>()
+  if (existing) await writeWorking(c, existing, extracted.data, 'import', `PDF re-extracted (${file.name})`, { source_file: sourceFile as any, period_start: dates.period_start, period_end: dates.period_end })
+  else {
+    const wk = id.split('-')[2]
+    await c.env.DB.prepare(`INSERT INTO editions (id, type, edition_date, period_start, period_end, title, owner, status, data, content_hash, version, source_file, created_by) VALUES (?, 'weekly', ?, ?, ?, ?, 'Maida Vale', 'draft', ?, ?, 1, ?, ?)`)
+      .bind(id, dates.date, dates.period_start, dates.period_end, `Weekly Brief — Week ${+wk}, ${id.split('-')[1]}`, JSON.stringify(extracted.data), await sha256Hex(JSON.stringify(extracted.data)), sourceFile, s.name).run()
+    await c.env.DB.prepare('INSERT INTO edition_revisions (edition_id, version, status, data, action, actor, note) VALUES (?,1,?,?,?,?,?)').bind(id, 'draft', JSON.stringify(extracted.data), 'import', s.name, `PDF extracted (${file.name})`).run()
+  }
+  await audit(c.env.DB, s.name, 'weekly_upload', id, file.name, s.id.slice(0, 12))
+  return c.json({ ok: true, edition_id: id, detected: dates, warnings: extracted.warnings, items: extracted.data.items.length })
+})
+
+admin.post('/attachments', async (c) => {
+  const s = c.get('session')
+  const form = await c.req.formData().catch(() => null)
+  const file = form?.get('file') as File | null
+  const editionId = String(form?.get('edition_id') || '')
+  const r = await editableRow(c, editionId)
+  if (r.error) return r.error
+  if (!canEdit(s, r.row!.type)) return c.json({ ok: false, error: 'Editor role required.' }, 403)
+  if (!file || typeof file === 'string') return c.json({ ok: false, error: 'Choose a file.' }, 400)
+  if (file.size > 15 * 1024 * 1024 || !/^(image\/(png|jpeg|webp)|application\/pdf)$/.test(file.type)) return c.json({ ok: false, error: 'PNG, JPEG, WebP or PDF up to 15 MB.' }, 400)
+  const id = crypto.randomUUID()
+  const key = `attachments/${editionId}/${id}`
+  await c.env.R2.put(key, await file.arrayBuffer(), { httpMetadata: { contentType: file.type } })
+  await c.env.DB.prepare('INSERT INTO attachments (id, edition_id, name, content_type, size, r2_key, uploaded_by) VALUES (?,?,?,?,?,?,?)').bind(id, editionId, file.name.slice(0, 120), file.type, file.size, key, s.name).run()
+  await audit(c.env.DB, s.name, 'attachment_upload', editionId, file.name, s.id.slice(0, 12))
+  return c.json({ ok: true, id })
+})
+
+admin.post('/ai/draft', async (c) => {
+  const s = c.get('session')
+  if (!canEdit(s, 'daily')) return c.json({ ok: false, error: 'Editor role required.' }, 403)
+  const b = await c.req.json<any>().catch(() => ({}))
+  try {
+    const out = await draftBriefInsight(c.env, String(b.headline || ''), String(b.source_text || ''))
+    await audit(c.env.DB, s.name, 'ai_draft', String(b.edition_id || ''), String(b.headline || '').slice(0, 80), s.id.slice(0, 12))
+    return c.json({ ok: true, draft: out, ai_draft: true })
+  } catch (e) { return c.json({ ok: false, error: (e as Error).message }, 501) }
+})
+
+// ---- Taxonomy
+admin.get('/companies', async (c) => c.json({ ok: true, companies: (await loadTaxonomy(c.env.DB)).companies }))
+admin.put('/companies/:id', requirePerm('manage_taxonomy'), async (c) => {
+  const s = c.get('session')
+  const b = await c.req.json<any>().catch(() => ({}))
+  const id = c.req.param('id') || ''
+  if (!/^[a-z0-9_]{2,40}$/.test(id) || !b.name || !['mmc', 'albukhary', 'external'].includes(b.group_id)) return c.json({ ok: false, error: 'id (a-z, 0-9, _), name and group are required.' }, 400)
+  const aliases = Array.isArray(b.aliases) ? b.aliases.map((a: any) => String(a).trim()).filter(Boolean).slice(0, 30) : []
+  await c.env.DB.prepare(`INSERT INTO companies (id, name, group_id, parent, sector, aliases, sort_order, confirmed) VALUES (?,?,?,?,?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET name=excluded.name, group_id=excluded.group_id, parent=excluded.parent, sector=excluded.sector, aliases=excluded.aliases, sort_order=excluded.sort_order, confirmed=excluded.confirmed`)
+    .bind(id, String(b.name).slice(0, 100), b.group_id, String(b.parent || ''), String(b.sector || ''), JSON.stringify(aliases), Number(b.sort_order) || 500, b.confirmed ? 1 : 0).run()
+  await audit(c.env.DB, s.name, 'taxonomy_update', id, JSON.stringify({ name: b.name, group: b.group_id, aliases }), s.id.slice(0, 12))
+  return c.json({ ok: true })
+})
+
+// ---- Access codes & sessions
+admin.get('/codes', requirePerm('manage_access'), async (c) => {
+  const codes = (await c.env.DB.prepare(`SELECT a.id, a.label, a.code_hint, a.bound_email, a.roles, a.workspaces, a.report_types, a.active, a.expires_at, a.created_by, a.created_at, a.last_used_at, a.use_count,
+    (SELECT COUNT(*) FROM sessions s WHERE s.code_id = a.id AND s.revoked = 0 AND s.expires_at > datetime('now')) AS live_sessions FROM access_codes a ORDER BY a.active DESC, a.created_at DESC`).all<any>()).results
+  return c.json({ ok: true, codes: codes.map((x) => ({ ...x, roles: safeJson(x.roles, []), workspaces: safeJson(x.workspaces, []), report_types: safeJson(x.report_types, []) })) })
+})
+
+function cleanGrant(s: Session, b: any) {
+  const roles = (Array.isArray(b.roles) ? b.roles : ['reader']).filter((r: Role) => ROLES.includes(r)) as Role[]
+  if (roles.includes('platform_admin') && !s.roles.includes('platform_admin')) return { error: 'Only a platform admin can grant the platform admin role.' }
+  const workspaces = (Array.isArray(b.workspaces) ? b.workspaces : []).filter((w: Workspace) => WORKSPACES.includes(w))
+  const report_types = (Array.isArray(b.report_types) ? b.report_types : []).filter((t: ReportType) => REPORT_TYPES.includes(t))
+  if (!roles.length || !workspaces.length || !report_types.length) return { error: 'Choose at least one role, company workspace and report type.' }
+  return { roles, workspaces, report_types }
+}
+
+async function issueCode(c: Context<AppEnv>) {
+  for (let i = 0; i < 5; i++) {
+    const code = generateAccessCode()
+    const h = await hashCode(code)
+    const clash = await c.env.DB.prepare('SELECT 1 FROM access_codes WHERE code_hash = ?').bind(h).first()
+    if (!clash) return { code, hash: h }
+  }
+  throw new Error('could not generate a unique code')
+}
+
+admin.post('/codes', requirePerm('manage_access'), async (c) => {
+  const s = c.get('session')
+  const b = await c.req.json<any>().catch(() => ({}))
+  const g = cleanGrant(s, b)
+  if ('error' in g) return c.json({ ok: false, error: g.error }, 400)
+  const label = String(b.label || '').trim().slice(0, 80)
+  if (label.length < 2) return c.json({ ok: false, error: 'Give the code a label (e.g. "GSC readers — pilot").' }, 400)
+  const days = Math.min(Math.max(parseInt(b.expires_days, 10) || 0, 0), 365)
+  // A chosen code (e.g. a short shared reader PIN) is a platform-admin decision and
+  // is limited to reader access; staff codes are always generated.
+  let issued: { code: string; hash: string }
+  const custom = normaliseCode(String(b.custom_code || ''))
+  if (custom) {
+    if (!s.roles.includes('platform_admin')) return c.json({ ok: false, error: 'Only a platform admin can set a chosen code.' }, 403)
+    if (custom.length < 4 || custom.length > 24) return c.json({ ok: false, error: 'A chosen code must be 4–24 letters or digits.' }, 400)
+    if (custom.length < 12 && g.roles.some((r) => r !== 'reader')) return c.json({ ok: false, error: 'Codes with staff roles must be generated (12 characters). Use a chosen code for readers only.' }, 400)
+    const hash = await hashCode(custom)
+    if (await c.env.DB.prepare('SELECT 1 FROM access_codes WHERE code_hash = ? AND active = 1').bind(hash).first()) return c.json({ ok: false, error: 'That code is already in use.' }, 409)
+    issued = { code: custom, hash }
+  } else issued = await issueCode(c)
+  const bound = String(b.bound_email || '').trim().toLowerCase()
+  if (bound && !emailDomainOk(bound, await allowedDomains(c.env.DB))) return c.json({ ok: false, error: 'The personal email must be on an allowed domain.' }, 400)
+  if (bound && custom && custom.length < 12) return c.json({ ok: false, error: 'Personal codes are generated; leave the chosen code blank.' }, 400)
+  const { code, hash } = issued
+  const id = crypto.randomUUID()
+  await c.env.DB.prepare('INSERT INTO access_codes (id, label, code_hash, code_hint, roles, workspaces, report_types, expires_at, created_by, bound_email) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, label, hash, custom && custom.length < 12 ? '' : code.slice(-3), JSON.stringify(g.roles), JSON.stringify(g.workspaces), JSON.stringify(g.report_types), days ? nowSql(days * 86400) : null, s.name, bound).run()
+  await audit(c.env.DB, s.name, 'code_create', id, `${label}; roles=${g.roles.join(',')}; ws=${g.workspaces.join(',')}${bound ? '; for ' + bound : ''}`, s.id.slice(0, 12))
+  return c.json({ ok: true, id, code, notice: 'Copy this code now — it is shown only once.' })
+})
+
+admin.put('/codes/:id', requirePerm('manage_access'), async (c) => {
+  const s = c.get('session')
+  const b = await c.req.json<any>().catch(() => ({}))
+  const g = cleanGrant(s, b)
+  if ('error' in g) return c.json({ ok: false, error: g.error }, 400)
+  const cur = await c.env.DB.prepare('SELECT roles FROM access_codes WHERE id = ?').bind(c.req.param('id')).first<any>()
+  if (!cur) return c.json({ ok: false, error: 'not found' }, 404)
+  if (safeJson<string[]>(cur.roles, []).includes('platform_admin') && !s.roles.includes('platform_admin')) return c.json({ ok: false, error: 'Only a platform admin can change this code.' }, 403)
+  await c.env.DB.prepare('UPDATE access_codes SET roles = ?, workspaces = ?, report_types = ? WHERE id = ?').bind(JSON.stringify(g.roles), JSON.stringify(g.workspaces), JSON.stringify(g.report_types), c.req.param('id')).run()
+  // Entitlement changes apply immediately: end the code's existing sessions.
+  await c.env.DB.prepare('UPDATE sessions SET revoked = 1 WHERE code_id = ?').bind(c.req.param('id')).run()
+  await audit(c.env.DB, s.name, 'code_update', c.req.param('id'), `roles=${g.roles.join(',')}; ws=${g.workspaces.join(',')}; types=${g.report_types.join(',')}`, s.id.slice(0, 12))
+  return c.json({ ok: true })
+})
+
+admin.post('/codes/:id/:action', requirePerm('manage_access'), async (c) => {
+  const s = c.get('session')
+  const id = c.req.param('id')
+  const action = c.req.param('action')
+  const cur = await c.env.DB.prepare('SELECT * FROM access_codes WHERE id = ?').bind(id).first<any>()
+  if (!cur) return c.json({ ok: false, error: 'not found' }, 404)
+  if (safeJson<string[]>(cur.roles, []).includes('platform_admin') && !s.roles.includes('platform_admin')) return c.json({ ok: false, error: 'Only a platform admin can change this code.' }, 403)
+  if (action === 'revoke') {
+    await c.env.DB.prepare('UPDATE access_codes SET active = 0 WHERE id = ?').bind(id).run()
+    await c.env.DB.prepare('UPDATE sessions SET revoked = 1 WHERE code_id = ?').bind(id).run()
+    await audit(c.env.DB, s.name, 'code_revoke', id, cur.label, s.id.slice(0, 12))
+    return c.json({ ok: true })
+  }
+  if (action === 'rotate') {
+    const { code, hash } = await issueCode(c)
+    await c.env.DB.prepare('UPDATE access_codes SET code_hash = ?, code_hint = ?, active = 1 WHERE id = ?').bind(hash, code.slice(-3), id).run()
+    await c.env.DB.prepare('UPDATE sessions SET revoked = 1 WHERE code_id = ?').bind(id).run()
+    await audit(c.env.DB, s.name, 'code_rotate', id, cur.label, s.id.slice(0, 12))
+    return c.json({ ok: true, code, notice: 'New code issued; everyone signed in with the old code has been signed out.' })
+  }
+  return c.json({ ok: false, error: 'unknown action' }, 400)
+})
+
+admin.get('/settings/domains', requirePerm('manage_access'), async (c) => c.json({ ok: true, domains: await allowedDomains(c.env.DB) }))
+admin.put('/settings/domains', requirePerm('manage_access'), async (c) => {
+  const s = c.get('session')
+  if (!s.roles.includes('platform_admin')) return c.json({ ok: false, error: 'Only a platform admin can change the allowed email domains.' }, 403)
+  const b = await c.req.json<any>().catch(() => ({}))
+  const domains = [...new Set((Array.isArray(b.domains) ? b.domains : []).map((d: any) => String(d).trim().toLowerCase().replace(/^@/, '')).filter((d: string) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d)))].slice(0, 30)
+  if (!domains.length) return c.json({ ok: false, error: 'Keep at least one domain, or nobody can sign in.' }, 400)
+  await c.env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('allowed_email_domains', ?)").bind(JSON.stringify(domains)).run()
+  await audit(c.env.DB, s.name, 'domains_update', '', domains.join(', '), s.id.slice(0, 12))
+  return c.json({ ok: true, domains })
+})
+admin.get('/sessions', requirePerm('manage_access'), async (c) => {
+  const rows = (await c.env.DB.prepare(`SELECT s.id, s.name, s.email, s.code_id, a.label AS code_label, s.roles, s.device, s.created_at, s.last_seen, s.expires_at FROM sessions s LEFT JOIN access_codes a ON a.id = s.code_id
+    WHERE s.revoked = 0 AND s.expires_at > datetime('now') ORDER BY s.last_seen DESC LIMIT 300`).all<any>()).results
+  return c.json({ ok: true, sessions: rows.map((r) => ({ ...r, id: r.id.slice(0, 16), roles: safeJson(r.roles, []) })) })
+})
+admin.post('/sessions/:prefix/revoke', requirePerm('manage_access'), async (c) => {
+  const s = c.get('session')
+  const prefix = c.req.param('prefix') || ''
+  if (!/^[0-9a-f]{16}$/.test(prefix)) return c.json({ ok: false, error: 'bad id' }, 400)
+  await c.env.DB.prepare('UPDATE sessions SET revoked = 1 WHERE substr(id,1,16) = ?').bind(prefix).run()
+  await audit(c.env.DB, s.name, 'session_revoke', prefix, '', s.id.slice(0, 12))
+  return c.json({ ok: true })
+})
+
+// ---- Analytics
+admin.get('/analytics', requirePerm('view_analytics'), async (c) => {
+  const db = c.env.DB
+  const days = Math.min(Math.max(parseInt(c.req.query('days') || '30', 10) || 30, 7), 180)
+  const sample = c.req.query('sample') !== '0'
+  const type = REPORT_TYPES.includes(c.req.query('type') as ReportType) ? c.req.query('type') : ''
+  const sampleClause = sample ? '' : 'AND is_sample = 0'
+  const typeClause = type ? `AND report_type = '${type}'` : ''
+  // Anchor the window to the latest event so sample data stays visible in demos.
+  const anchor = (await db.prepare(`SELECT MAX(ts) AS m FROM events WHERE 1=1 ${sampleClause}`).first<{ m: string }>())?.m || nowSql()
+  const since = new Date(Date.parse(anchor.replace(' ', 'T') + 'Z') - days * 864e5).toISOString().replace('T', ' ').slice(0, 19)
+  const q = async (sql: string, ...bind: any[]) => (await db.prepare(sql).bind(...bind).all<any>()).results
+  const base = `FROM events WHERE ts >= ? ${sampleClause}`
+  const dau = await q(`SELECT substr(ts,1,10) AS day, report_type, COUNT(DISTINCT session_id) AS readers ${base} ${typeClause} GROUP BY day, report_type ORDER BY day`, since)
+  const active = (await q(`SELECT COUNT(DISTINCT session_id) AS n ${base} ${typeClause}`, since))[0]?.n || 0
+  const wauSince = new Date(Date.parse(anchor.replace(' ', 'T') + 'Z') - 7 * 864e5).toISOString().replace('T', ' ').slice(0, 19)
+  const wau = (await q(`SELECT COUNT(DISTINCT session_id) AS n ${base} ${typeClause}`, wauSince))[0]?.n || 0
+  const split = await q(`SELECT report_type, COUNT(DISTINCT session_id) AS readers, SUM(action='open_edition') AS opens ${base} AND report_type != '' GROUP BY report_type`, since)
+  const devices = await q(`SELECT device, COUNT(DISTINCT session_id) AS readers ${base} ${typeClause} GROUP BY device`, since)
+  const features = await q(`SELECT CASE WHEN action='view_tab' THEN 'tab:'||detail ELSE action END AS feature, COUNT(*) AS n ${base} ${typeClause} AND action NOT IN ('open_edition','filter_company','filter_group') GROUP BY feature ORDER BY n DESC`, since)
+  const companies = await q(`SELECT detail AS company, COUNT(*) AS n ${base} ${typeClause} AND action='filter_company' GROUP BY detail ORDER BY n DESC LIMIT 12`, since)
+  const editionViews = await q(`SELECT edition_id, COUNT(*) AS n ${base} AND action='open_edition' AND edition_id != '' GROUP BY edition_id ORDER BY n DESC LIMIT 12`, since)
+  const min = await settingNum(db, 'wordcloud_min_count', 3)
+  const termsRaw = await q(`SELECT term, SUM(count) AS n FROM search_terms WHERE day >= ? ${sample ? '' : 'AND is_sample = 0'} ${type ? 'AND report_type = ?' : ''} GROUP BY term ORDER BY n DESC`, since.slice(0, 10), ...(type ? [type] : []))
+  const tax = await loadTaxonomy(db)
+  const sampleCount = (await db.prepare('SELECT COUNT(*) AS n FROM events WHERE is_sample = 1').first<{ n: number }>())?.n || 0
+  const readersTotal = (await db.prepare("SELECT COUNT(DISTINCT name) AS n FROM sessions WHERE expires_at > datetime('now') AND revoked = 0").first<{ n: number }>())?.n || 0
+  return c.json({
+    ok: true, days, anchor, includes_sample: sample && sampleCount > 0, sample_events: sampleCount, readers_signed_in: readersTotal,
+    active_readers: active, weekly_active: wau, dau, split, devices, features,
+    companies: companies.map((x) => ({ ...x, name: tax.byId[x.company]?.name || x.company })),
+    edition_views: editionViews,
+    word_cloud: { min_count: min, terms: termsRaw.filter((t) => t.n >= min), suppressed: termsRaw.filter((t) => t.n < min).length },
+  })
+})
+admin.post('/analytics/purge-sample', requirePerm('view_analytics'), async (c) => {
+  const s = c.get('session')
+  await c.env.DB.batch([c.env.DB.prepare('DELETE FROM events WHERE is_sample = 1'), c.env.DB.prepare('DELETE FROM search_terms WHERE is_sample = 1')])
+  await audit(c.env.DB, s.name, 'analytics_purge_sample', '', '', s.id.slice(0, 12))
+  return c.json({ ok: true })
+})
+
+admin.get('/audit', requirePerm('view_audit'), async (c) => {
+  const rows = (await c.env.DB.prepare('SELECT ts, actor, action, target, detail FROM audit_log ORDER BY id DESC LIMIT 300').all()).results
+  return c.json({ ok: true, audit: rows })
+})
+
+api.route('/admin', admin)
+app.route('/api', api)
+
+app.notFound((c) => (c.req.path.startsWith('/api/') ? c.json({ ok: false, error: 'not found' }, 404) : c.redirect('/')))
+app.onError((err, c) => {
+  console.error(err)
+  return c.json({ ok: false, error: 'Something went wrong. Please try again.' }, 500)
+})
+
+export default app
