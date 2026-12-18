@@ -184,7 +184,7 @@ describe('Sign in with Arsela', () => {
   });
 
   it('only admins manage sign-in settings; secrets are shown once and can be replaced', async () => {
-    const { admin, id, clientId, secret } = await enable('Haqsatara', true, 'https://haq.example/cb');
+    const { admin, id, clientId, secret } = await enable('Haqsetara', true, 'https://haq.example/cb');
     const staff = await staffCookie('arselaresources.com.au');
     expect((await api(staff.cookie, 'GET', `/api/admin/apps/${id}/sign-in`)).status).toBe(403);
     const view = (await api(admin.cookie, 'GET', `/api/admin/apps/${id}/sign-in`)).json;

@@ -55,7 +55,7 @@ const ICONS: { key: string; label: string; src: string }[] = [
   },
   {
     key: "haqsatara",
-    label: "Haqsatara (temporary)",
+    label: "Haqsetara (temporary)",
     src: "/icons/haqsatara.svg",
   },
 ];

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { adminCookie, api, appBody, staffCookie } from './helpers';
 
-const ALL = ['Arsela Feedback Hub', 'CoProjecta', 'Coordinatra', 'Maida Vale Weekly Brief', 'Costentra', 'WiraSafe', 'Beacon by Arsela'];
+const ALL = ['Arsela Feedback Hub', 'CoProjecta', 'Coordinatra', 'Maida Vale Weekly Brief', 'Costentra', 'WiraSafe', 'Beacon by Arsela', 'Haqsetara'];
 
 async function openable(cookie: string | null) {
   const apps = (await api(cookie, 'GET', '/api/apps')).json.apps as any[];
   // Everyone sees every app; only the ones they can open carry a link.
-  expect(apps.map((a) => a.name)).toEqual(expect.arrayContaining([...ALL, 'Haqsatara']));
+  expect(apps.map((a) => a.name)).toEqual(expect.arrayContaining(ALL));
   for (const a of apps) if (a.access !== 'open') expect(a.url).toBeNull();
   return apps.filter((a) => a.access === 'open').map((a) => a.name).sort();
 }

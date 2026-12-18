@@ -9,7 +9,7 @@ const SOW_APPS: [name: string, url: string | null][] = [
   ['Costentra', 'https://costentra-site.pages.dev/'],
   ['WiraSafe', 'https://whsapp-admin.pages.dev/'],
   ['Beacon by Arsela', 'https://beacon-arsela.pages.dev/'],
-  ['Haqsatara', null],
+  ['Haqsetara', 'https://humanrightsos.pages.dev/login'],
 ];
 
 const card = (page: import('@playwright/test').Page, name: string) => page.locator(`li.card[data-app="${name}"]`);
@@ -127,7 +127,7 @@ test('search filters by name, description and shows an empty state', async ({ pa
   await search.fill('zzzz');
   await expect(page.getByText('No apps match “zzzz”.')).toBeVisible();
   await page.getByRole('button', { name: 'Clear search' }).click();
-  await expect(card(page, 'Haqsatara')).toBeVisible();
+  await expect(card(page, 'Haqsetara')).toBeVisible();
 });
 
 test('tapping a card opens the app in a new tab', async ({ page, context }) => {
