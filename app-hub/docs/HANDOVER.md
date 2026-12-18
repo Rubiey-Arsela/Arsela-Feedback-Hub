@@ -40,7 +40,7 @@ The App Hub is now a sign-in provider (OpenID Connect) for the listed apps, live
 
 | App | Status |
 | --- | --- |
-| CoProjecta | Code done and tested locally end to end. The live App Hub already has it registered, and CoProjecta's live secrets are set. **The live CoProjecta deploy is still waiting for approval.** The branch is `claude/vigilant-fermat-030cfu` in the coprojecta repo. Deploy with `npm run deploy` from that branch, then change CoProjecta's launch URL in the App Hub to `https://coprojecta.pages.dev/api/auth/arsela/start`, so the card signs people straight in. |
+| CoProjecta | **Live since 18 Dec 2026.** Its card opens `https://coprojecta.pages.dev/api/auth/arsela/start`, so people signed in to the App Hub go straight in. It matches people by email to their existing CoProjecta account and never creates accounts. Code is on branch `claude/vigilant-fermat-030cfu` in the coprojecta repo (not yet merged to main). |
 | Beacon by Arsela, Maida Vale Weekly Brief | Not started |
 | Coordinatra, Costentra, WiraSafe, Haqsetara | Keith's apps: his changes are needed |
 | Arsela Feedback Hub | Stays the source of accounts for now (the App Hub reads its users), so it does not use Sign in with Arsela |

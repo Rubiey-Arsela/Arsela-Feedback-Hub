@@ -16,7 +16,7 @@ describe('staff directory', () => {
     const byName = Object.fromEntries(r.json.apps.map((a: any) => [a.name, a]));
     expect(byName['Arsela Feedback Hub'].url).toBe('https://feedback.test/');
     expect(byName['Arsela Feedback Hub'].featured).toBe(true);
-    expect(byName['CoProjecta'].url).toBe('https://coprojecta.pages.dev/#/login');
+    expect(byName['CoProjecta'].url).toBe('https://coprojecta.pages.dev/api/auth/arsela/start');
     expect(byName['Coordinatra'].url).toBe('https://coordinatra.pages.dev/');
     expect(byName['Maida Vale Weekly Brief'].url).toBe('https://maida-vale-weekly-brief.pages.dev/');
     expect(byName['Costentra'].url).toBe('https://costentra-site.pages.dev/');
