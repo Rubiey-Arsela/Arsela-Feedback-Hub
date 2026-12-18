@@ -40,17 +40,22 @@ export const COMPANIES = [
   { id: 'port_klang_cruise', name: 'Port Klang Cruise Terminal', group: 'mmc', sector: 'ports', parent: 'mmc_ports', aliases: ['Port Klang Cruise Centre'] },
   { id: 'langkawi_cruise', name: 'Langkawi Cruise Terminal', group: 'mmc', sector: 'ports', parent: 'mmc_ports', aliases: ['Langkawi International Cruise Terminal'] },
   { id: 'rsgt', name: 'Red Sea Gateway Terminal', group: 'mmc', sector: 'ports', parent: 'mmc_ports', aliases: ['RSGT', 'Jeddah Islamic Port'] },
+  { id: 'rsgt_bd', name: 'RSGT Bangladesh', group: 'mmc', sector: 'ports', parent: 'rsgt', aliases: ['Red Sea Gateway Terminal Bangladesh'], confirmed: false },
   // Utilities
   { id: 'malakoff', name: 'Malakoff Corporation', group: 'mmc', sector: 'energy', aliases: ['Malakoff', 'Malakoff Corp', 'Tanjung Bin Power'] },
   { id: 'alam_flora', name: 'Alam Flora', group: 'mmc', sector: 'energy', parent: 'malakoff', aliases: ['Alam Flora Sdn Bhd'] },
   { id: 'gas_malaysia', name: 'Gas Malaysia', group: 'mmc', sector: 'energy', aliases: ['Gas Malaysia Berhad', 'GMB'] },
+  { id: 'seaport_worldwide', name: 'Seaport Worldwide', group: 'mmc', sector: 'energy', aliases: [] },
   { id: 'air_berhad', name: 'AIR Berhad', group: 'mmc', sector: 'energy', aliases: ['Aliran Ihsan Resources', 'AIRB'] },
   // Engineering & Industrial Land Development
   { id: 'mmc_eng', name: 'MMC Engineering', group: 'mmc', sector: 'engineering', aliases: ['MMC Engineering Group', 'MMC Construction', 'MMCE'] },
+  { id: 'mmc_og', name: 'MMC Oil & Gas Engineering', group: 'mmc', sector: 'engineering', parent: 'mmc_eng', aliases: ['MMC O&G', 'MMC Oil and Gas'] },
+  { id: 'mmc_infra_padi', name: 'MMC Infra Padi', group: 'mmc', sector: 'engineering', aliases: [], confirmed: false },
   { id: 'mmc_gamuda', name: 'MMC Gamuda KVMRT', group: 'mmc', sector: 'engineering', aliases: ['MMC-Gamuda', 'MMC Gamuda', 'KVMRT', 'MRT Underground'] },
   { id: 'sac', name: 'Senai Airport City', group: 'mmc', sector: 'industrial', aliases: ['Senai Airport City Sdn Bhd'] },
   { id: 'tbip', name: 'Tanjung Bin Industrial Park', group: 'mmc', sector: 'industrial', aliases: ['TBIP'] },
   { id: 'northern_technocity', name: 'Northern Technocity', group: 'mmc', sector: 'industrial', aliases: ['Northern Techno City'] },
+  { id: 'retro_highland', name: 'Retro Highland', group: 'mmc', sector: 'industrial', aliases: [], confirmed: false },
   { id: 'mmc_land', name: 'MMC Land', group: 'mmc', sector: 'industrial', aliases: ['MMC Properties'], confirmed: false },
   // Other business: Senai Airport Terminal Services
   { id: 'senai_airport', name: 'Senai International Airport', group: 'mmc', sector: 'aviation', aliases: ['Senai Airport', 'Lapangan Terbang Antarabangsa Senai', 'Senai Airport Terminal Services', 'SATSSB'] },
