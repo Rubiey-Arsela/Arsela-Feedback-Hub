@@ -4,7 +4,7 @@
 Worker `arsela-app-hub`, App Hub database `app-hub`; sign-in reads the live Feedback Hub accounts.
 Live checks on 17 Dec 2026:
 - page, styles and icons served;
-- all seven apps listed with the expected links, with Haqsetara as a placeholder;
+- all seven apps listed with the expected links, with Haqsetara's link confirmed;
 - admin API refuses signed-out requests (401);
 - sign-in reads Feedback Hub accounts (a made-up address got the normal "incorrect" reply);
 - three columns on a laptop and one on an iPhone, search working, no page errors.
@@ -98,7 +98,7 @@ An admin sign-in on the live site has not been tried yet: Rubiey or Keith should
   - Delete only works on hidden apps.
 - **Browser tests (`npm run e2e`): 30 passed** (10 checks each on laptop 1366×860, iPhone 13 and Pixel 7 viewports).
   - The feedback button is in the top half of the screen and goes to the configured URL.
-  - All seven SOW apps show with distinct icons and the right links; Haqsetara shows "Link to be confirmed" and no link.
+  - All seven SOW apps show with distinct icons and the right links; Haqsetara links to its sign-in page.
   - There is no install button on any app.
   - Three columns on the laptop, one on phones, and no sideways scrolling.
   - Search and its empty state work.
@@ -115,12 +115,12 @@ An admin sign-in on the live site has not been tried yet: Rubiey or Keith should
 
 ## Confirm before launch
 
-1. **Haqsetara:** link (`https://humanrightsos.pages.dev/login`) and description ("A migrant workers app.") confirmed on 18 Dec 2026. Only Arsela staff and admins can open it, like other apps not assigned to another company; change this under **Who can open it** if needed.
+1. **Haqsetara:** link (`https://humanrightsos.pages.dev/login`) and description ("A migrant workers app.") confirmed on 18 Dec 2026. Confirmed on 18 Dec 2026 that only Arsela staff and admins can open it. It uses the logo from its own sign-in page.
 2. **Feedback Hub production URL.** Staging is set to the current live address, `https://arsela-feedback-hub.arsela.workers.dev/`. The SOW's `arsela-feedback-hub-staging.rubieysuhaimi.workers.dev` address did not respond when checked on 17 Dec 2026. When the company-domain address is approved, set `FEEDBACK_HUB_URL` for the environment and redeploy.
 3. **WiraSafe staff link.** It points to `https://whsapp-admin.pages.dev/`. That page is titled "WiraSafe Admin" ("hazard reporting, investigation and safety insights for MM"), so it is the admin portal. Its app icon is the MMC company logo, not a WiraSafe logo, so it was not used. Confirm the link staff should use and update it in `/admin`.
 4. **Directory access.** `DIRECTORY_ACCESS` is `open`: anyone with the link sees every card, as agreed; only Feedback Hub opens without signing in. Set it to `signed_in` to hide the list from signed-out visitors.
 5. **Feedback Hub app list.** Each listed app should be selectable by its intended users in Feedback Hub (SOW requirement; it is managed in Feedback Hub).
-6. **Approved logos** for CoProjecta, Coordinatra, Maida Vale Weekly Brief, WiraSafe and Haqsetara, and confirmation of Costentra's.
+6. **Approved logos** for CoProjecta, Coordinatra, Maida Vale Weekly Brief and WiraSafe, and confirmation of Costentra's.
 7. **Install options.** Add and tick each one only once its store link, download or instructions have been checked.
 8. **Each production destination URL** in the initial list (all are currently `*.pages.dev` addresses).
 9. **If Feedback Hub moves to Microsoft 365 sign-in,** the App Hub needs the same sign-in added. It currently accepts Feedback Hub passwords only.
