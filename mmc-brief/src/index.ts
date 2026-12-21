@@ -4,7 +4,7 @@
 
 import { Hono } from 'hono'
 import type { Context } from 'hono'
-import type { AppEnv, DailyData, DailyDigest, EditionRow, Indicator, ReportType, Role, Session, WeeklyData, Workspace } from './lib/types'
+import type { AppEnv, DailyData, DailyDigest, DigestItem, EditionRow, Indicator, ReportType, Role, Session, WeeklyData, Workspace } from './lib/types'
 import { REPORT_TYPES, ROLES, WORKSPACES } from './lib/types'
 import {
   audit, can, canEdit, canPublish, clearSessionCookie, isStaff, loadSession, login, originGuard, permissionsOf, requirePerm,
@@ -15,7 +15,7 @@ import {
   type Taxonomy,
 } from './lib/editions'
 import { ask, buildDocs, recognisedTerms, searchArchive } from './lib/ask'
-import { parseGscReport } from './lib/importer'
+import { parseGscReport, toPlainText } from './lib/importer'
 import { parseDigest, byArticleDate, mergeDigest } from './lib/digest'
 import { readLink, draftNews, type NewsSource } from './lib/newsReader'
 import { getTranslation, listenScript, speakEnglish, visibleTranslation, warmAudio } from './lib/i18n'
@@ -599,20 +599,23 @@ admin.post('/daily/import-file', async (c) => {
 admin.post('/daily/digest', async (c) => {
   const s = c.get('session')
   if (!canEdit(s, 'daily')) return c.json({ ok: false, error: 'Requires a daily editor role.' }, 403)
-  let text = '', mode = 'preview'
+  let text = '', mode = 'preview', only = '' // only: save into this one edition id
   if ((c.req.header('content-type') || '').includes('multipart/form-data')) {
     const form = await c.req.formData().catch(() => null)
     const file = form?.get('file') as File | null
     if (!file || typeof file === 'string') return c.json({ ok: false, error: 'Choose a file.' }, 400)
     if (file.size > 20 * 1024 * 1024) return c.json({ ok: false, error: 'File too large (20 MB max).' }, 413)
     const buf = await file.arrayBuffer()
-    text = /\.pdf$/i.test(file.name) || file.type === 'application/pdf' ? (await pdfToLines(buf)).text : new TextDecoder().decode(buf)
+    text = /\.pdf$/i.test(file.name) || file.type === 'application/pdf' ? (await pdfToLines(buf)).text : toPlainText(new TextDecoder().decode(buf))
     mode = String(form!.get('mode') || 'preview')
+    only = String(form!.get('only') || '')
   } else {
     const b = await c.req.json<any>().catch(() => ({}))
-    text = typeof b.text === 'string' ? b.text.slice(0, 2_000_000) : ''
+    text = typeof b.text === 'string' ? toPlainText(b.text.slice(0, 2_000_000)) : ''
     mode = b.mode || 'preview'
+    only = String(b.only || '')
   }
+  if (!text.trim()) return c.json({ ok: false, error: 'Paste the wider news, or choose a PDF, email (.eml), HTML or text file.' }, 400)
   const tax = await loadTaxonomy(c.env.DB)
   const raw = parseDigest(text, tax)
   const parsed = byArticleDate(raw)
@@ -622,20 +625,36 @@ admin.post('/daily/digest', async (c) => {
   const byDate = new Map(parsed.days.map((d) => [d.date, d.digest]))
   const plan = [] as { date: string; edition_id: string; items: number; action: string }[]
   const work = [] as { row: EditionRow; digest: DailyDigest; added: number }[]
+  // Resolve each article date to a Brief. A date with no Brief (a weekend or public holiday)
+  // goes to the next Brief within three days, which covers it; the article keeps its own date.
+  const targets = new Map<string, { row: EditionRow; digest: DailyDigest; dates: string[] }>()
   for (const date of dates) {
-    const id = dailyId(date)
     const digest = byDate.get(date)
     const n = digest?.items.length || 0
-    const row = await c.env.DB.prepare('SELECT * FROM editions WHERE id = ?').bind(id).first<EditionRow>()
-    if (!row || row.status === 'placeholder') {
-      if (n) plan.push({ date, edition_id: id, items: n, action: 'skipped — no Brief for this date' + (row ? ' yet (import the GSC report first)' : '') })
-      continue
-    }
     if (!n) continue
+    let row = await c.env.DB.prepare('SELECT * FROM editions WHERE id = ?').bind(dailyId(date)).first<EditionRow>()
+    if (!row || row.status === 'placeholder') {
+      const limit = new Date(Date.parse(date + 'T00:00:00Z') + 3 * 86400000).toISOString().slice(0, 10)
+      const next = await c.env.DB.prepare("SELECT * FROM editions WHERE id > ? AND id <= ? AND id LIKE 'D-%' AND status != 'placeholder' ORDER BY id LIMIT 1").bind(dailyId(date), dailyId(limit)).first<EditionRow>()
+      if (!next) { plan.push({ date, edition_id: dailyId(date), items: n, action: 'skipped — no Brief for this date' + (row ? ' yet (import the GSC report first)' : '') }); continue }
+      parsed.flags.push({ level: 'info', where: date, message: `${n} article(s) dated ${date}, a day with no Brief: shown in the ${next.id.slice(2)} Brief under their own date.` })
+      row = next
+    }
+    const t = targets.get(row.id) || { row, digest: { ...digest!, items: [] as DigestItem[], watch: [] as string[], intro: '' }, dates: [] as string[] }
+    t.digest.items.push(...digest!.items)
+    t.digest.watch.push(...(digest!.watch || []))
+    t.digest.intro = [t.digest.intro, digest!.intro].filter(Boolean).join(' ')
+    t.dates.push(date)
+    targets.set(row.id, t)
+  }
+  for (const { row, digest, dates: ds } of targets.values()) {
+    const date = row.id.slice(2), n = digest.items.length
     // Merge with the wider news the edition already has; nothing is removed.
-    const m = mergeDigest(safeJson<DailyData>(row.data, emptyDaily()).digest, digest!, date)
-    if (!m.added) { plan.push({ date, edition_id: id, items: n, action: 'no change — every item is already in this edition' }); continue }
-    plan.push({ date, edition_id: id, items: n, action: `add ${m.added} new item(s)${m.already ? `, ${m.already} already there` : ''} (new draft)` })
+    const m = mergeDigest(safeJson<DailyData>(row.data, emptyDaily()).digest, digest, date)
+    const from = ds.length === 1 && ds[0] === date ? '' : ` (articles dated ${ds.join(', ')})`
+    if (!m.added) { plan.push({ date, edition_id: row.id, items: n, action: 'no change — every item is already in this edition' + from }); continue }
+    if (only && row.id !== only) { plan.push({ date, edition_id: row.id, items: n, action: `not saved — only ${only} was chosen` + from }); continue }
+    plan.push({ date, edition_id: row.id, items: n, action: `add ${m.added} new item(s)${m.already ? `, ${m.already} already there` : ''} (new draft)${from}` })
     work.push({ row, digest: m.digest, added: m.added })
   }
   if (mode !== 'save') return c.json({ ok: true, preview: { ...parsed, plan } })

@@ -167,10 +167,58 @@ const MD_LINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g
 // Lines that close the report or point readers to the tables; never part of a highlight.
 const BOILERPLATE = /^(for other related news|please refer to the table|thank you( and)?|terima kasih|best regards|regards,?$|mmc group strategic communications$|[\w.+-]+@[\w-]+\.[\w.]+$)/i
 
+// A saved email (.eml) is usually MIME: pick the HTML (else plain-text) part and undo its
+// transfer encoding, so pasted text, .eml, .html and .txt all reach the parser as plain lines.
+function decodeMime(raw: string): string {
+  const head = raw.slice(0, 4000)
+  if (!/^(mime-version|content-type|from|received|return-path|delivered-to):/im.test(head)) return raw
+  const decode = (body: string, cte: string, charset: string) => {
+    let bytes: Uint8Array
+    if (/base64/i.test(cte)) { try { const b = atob(body.replace(/\s+/g, '')); bytes = Uint8Array.from(b, (ch) => ch.charCodeAt(0)) } catch { return body } }
+    else if (/quoted-printable/i.test(cte)) {
+      const t = body.replace(/=\r?\n/g, '')
+      const out: number[] = []
+      for (let i = 0; i < t.length; i++) {
+        if (t[i] === '=' && /^[0-9A-F]{2}$/i.test(t.slice(i + 1, i + 3))) { out.push(parseInt(t.slice(i + 1, i + 3), 16)); i += 2 }
+        else { const enc = new TextEncoder().encode(t[i]); out.push(...enc) }
+      }
+      bytes = Uint8Array.from(out)
+    } else return body
+    try { return new TextDecoder(/1252|8859/i.test(charset) ? 'windows-1252' : 'utf-8').decode(bytes) } catch { return new TextDecoder().decode(bytes) }
+  }
+  const parts: { type: string; body: string }[] = []
+  const walk = (chunk: string) => {
+    const sep = chunk.search(/\r?\n\r?\n/)
+    if (sep < 0) return
+    const hdr = chunk.slice(0, sep).replace(/\r?\n[ \t]+/g, ' ')
+    const body = chunk.slice(sep).replace(/^\r?\n\r?\n/, '')
+    const ct = (hdr.match(/^content-type:\s*([^;\r\n]+)/im)?.[1] || 'text/plain').toLowerCase()
+    const boundary = hdr.match(/boundary="?([^";\r\n]+)"?/i)?.[1]
+    if (ct.startsWith('multipart/') && boundary) {
+      for (const p of body.split('--' + boundary).slice(1)) { if (p.startsWith('--')) break; walk(p.replace(/^\r?\n/, '')) }
+      return
+    }
+    if (!ct.startsWith('text/')) return
+    if (/^content-disposition:\s*attachment/im.test(hdr)) return
+    parts.push({ type: ct, body: decode(body, hdr.match(/^content-transfer-encoding:\s*(\S+)/im)?.[1] || '', hdr.match(/charset="?([^";\s]+)/i)?.[1] || 'utf-8') })
+  }
+  walk(raw)
+  const pick = parts.find((p) => p.type === 'text/html') || parts.find((p) => p.type === 'text/plain')
+  if (!pick) return raw
+  // Keep Subject/Date (the parser may read the date); distribution lists are dropped later.
+  const keep = raw.slice(0, raw.search(/\r?\n\r?\n/)).replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/).filter((l) => /^(subject|date):/i.test(l))
+  return [...keep, '', pick.body].join('\n')
+}
+
+// Pasted text, an email (.eml), HTML or text file -> plain lines for the parsers.
+export function toPlainText(raw: string): string {
+  return stripEmailHeaders(htmlToText(decodeMime((raw || '').replace(/^\uFEFF/, '')))).replace(/\r/g, '')
+}
+
 export function parseGscReport(raw: string, tax: Taxonomy, opts: { editionDate?: string } = {}): ImportResult {
   const flags: ImportFlag[] = []
   const unparsed: string[] = []
-  const text = stripEmailHeaders(htmlToText(raw || '')).replace(/\r/g, '')
+  const text = toPlainText(raw)
   const lines = foldVerticalTables(text.split('\n'))
 
   // ---- edition date: explicit override > "Date:" line > first date in the first 15 lines > email date

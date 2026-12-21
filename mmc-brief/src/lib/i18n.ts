@@ -10,7 +10,7 @@ import { sha256Hex } from './util'
 const TR_MODELS = ['@cf/openai/gpt-oss-120b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-4-scout-17b-16e-instruct']
 
 export type TrItem = Record<string, string>
-export interface Translation { items: Record<string, TrItem>; failed: string[]; created_at?: string }
+export interface Translation { items: Record<string, TrItem>; failed: string[]; created_at?: string; src?: Record<string, string>; reviewed?: boolean; error?: string }
 
 // What gets translated: key -> fields. Malay headlines are left as published.
 export function translatable(d: DailyData): Record<string, TrItem> {
@@ -67,6 +67,7 @@ async function runModel(env: Bindings, model: string, user: string) {
 function complete(batch: Record<string, TrItem>, r: any) {
   return r && typeof r === 'object' && Object.entries(batch).every(([k, f]) => Object.entries(f).every(([fk, v]) => typeof r[k]?.[fk] === 'string' && r[k][fk].trim() && figuresKept(v, r[k][fk])))
 }
+let lastError = ''
 async function translateBatch(env: Bindings, batch: Record<string, TrItem>): Promise<Record<string, TrItem>> {
   let best: any = {}
   for (const model of TR_MODELS) {
@@ -74,7 +75,7 @@ async function translateBatch(env: Bindings, batch: Record<string, TrItem>): Pro
       const r = parseJsonLoose(await runModel(env, model, JSON.stringify(batch)))
       if (complete(batch, r)) return { ...r, _model: model }
       if (r && typeof r === 'object' && !Object.keys(best).length) best = r
-    } catch { /* try the next model */ }
+    } catch (e: any) { lastError = `${model}: ${String(e?.message || e).slice(0, 160)}` }
   }
   return best
 }
@@ -96,17 +97,34 @@ export async function makeTranslation(env: Bindings, src: Record<string, TrItem>
       }
     })
   }
-  return { items, failed, created_at: new Date().toISOString() }
+  return { items, failed, created_at: new Date().toISOString(), ...(failed.length && lastError ? { error: lastError } : {}) } as Translation
 }
 
 // Cached per edition; made again only when the published English changes.
 export async function getTranslation(env: Bindings, editionId: string, d: DailyData, lang = 'ms'): Promise<Translation> {
   const src = translatable(d)
   const hash = await sha256Hex(JSON.stringify(src))
-  const row = await env.DB.prepare('SELECT src_hash, body FROM translations WHERE edition_id = ? AND lang = ?').bind(editionId, lang).first<{ src_hash: string; body: string }>()
-  if (row && row.src_hash === hash) return JSON.parse(row.body)
-  if (!env.AI) throw new Error('Translation is not switched on for this site.')
-  const tr = await makeTranslation(env, src)
+  const row = await env.DB.prepare('SELECT src_hash, body, created_at FROM translations WHERE edition_id = ? AND lang = ?').bind(editionId, lang).first<{ src_hash: string; body: string; created_at: string }>()
+  if (row && row.src_hash === hash) {
+    const cur: Translation = JSON.parse(row.body)
+    // Items that failed are retried, at most every two minutes.
+    const age = Date.now() - Date.parse(row.created_at.replace(' ', 'T') + 'Z')
+    if (!cur.failed.length || !env.AI || !(age > 120_000)) return cur
+  }
+  // Reuse every item whose English is unchanged (hand-checked wording included);
+  // translate only new or edited items.
+  const keyHash: Record<string, string> = {}
+  for (const k of Object.keys(src)) keyHash[k] = await sha256Hex(JSON.stringify(src[k]))
+  const prev: Translation | null = row ? JSON.parse(row.body) : null
+  const reuse: Record<string, TrItem> = {}
+  const todo: Record<string, TrItem> = {}
+  for (const k of Object.keys(src)) {
+    const same = prev && prev.items[k] && !prev.failed.includes(k) && (prev.src ? prev.src[k] === keyHash[k] : true)
+    if (same) reuse[k] = prev!.items[k]; else todo[k] = src[k]
+  }
+  if (Object.keys(todo).length && !env.AI) throw new Error('Translation is not switched on for this site.')
+  const fresh = Object.keys(todo).length ? await makeTranslation(env, todo) : { items: {}, failed: [] as string[] }
+  const tr: Translation = { items: { ...reuse, ...fresh.items }, failed: fresh.failed, ...((fresh as any).error ? { error: (fresh as any).error } : {}), created_at: new Date().toISOString(), src: keyHash, ...(prev?.reviewed ? { reviewed: true } : {}) }
   await env.DB.prepare('INSERT OR REPLACE INTO translations (edition_id, lang, src_hash, body, created_at) VALUES (?,?,?,?,datetime(\'now\'))').bind(editionId, lang, hash, JSON.stringify(tr)).run()
   return tr
 }

@@ -11,7 +11,7 @@ const iso = (d: string, m: string, y: string) => {
   return mo ? `${y}-${String(mo).padStart(2, '0')}-${String(+d).padStart(2, '0')}` : ''
 }
 const DAY_RE = /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) (\d{1,2}) ([A-Za-z]+) (\d{4})\s*$/
-const FIELD_RE = /^(Pillars|What happened|S1 impact|S1 angle|Source)\s*·\s*(.*)$/
+const FIELD_RE = /^(Pillars|What happened|S1 impact|S1 angle|Impact|Why it matters|Source)\s*[·:]\s*(.*)$/i
 const DATE_TAIL = /(\d{1,2}) ([A-Za-z]+) (\d{4})/
 
 export interface DigestParse {
@@ -114,7 +114,8 @@ export function parseDigest(raw: string, tax: Taxonomy): DigestParse {
     const fm = FIELD_RE.exec(t)
     if (fm) {
       titleOpen = false; skipDupTitle = false
-      const f = fm[1] === 'Pillars' ? '_pillars' : fm[1] === 'What happened' ? 'what' : fm[1] === 'Source' ? 'source' : 'impact'
+      const label = fm[1].toLowerCase()
+      const f = label === 'pillars' ? '_pillars' : label === 'what happened' ? 'what' : label === 'source' ? 'source' : 'impact'
       item._field = f
       ;(item as any)[f] = ((item as any)[f] ? (item as any)[f] + ' ' : '') + fm[2]
       continue

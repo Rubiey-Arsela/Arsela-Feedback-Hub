@@ -92,7 +92,7 @@ const S = {
 const BM = {
   'Executive Summary': 'Ringkasan Eksekutif', 'Full Report': 'Laporan Penuh', 'Ask': 'Tanya', 'Trends': 'Trend', 'Macro Indicators': 'Penunjuk Makro', 'Search Archive': 'Cari Arkib', 'Watchlist': 'Senarai Pantau', 'Admin': 'Admin',
   'Daily Brief': 'Ringkasan Harian', 'Weekly Brief': 'Ringkasan Mingguan', 'Sign out': 'Log keluar', 'Signed in as': 'Log masuk sebagai', 'Guide': 'Panduan',
-  'Published': 'Diterbitkan', 'Share ▾': 'Kongsi ▾', 'Export ▾': 'Eksport ▾', '+ Add news': '+ Tambah berita', 'Coverage': 'Liputan',
+  'Published': 'Diterbitkan', 'Share ▾': 'Kongsi ▾', 'Export ▾': 'Eksport ▾', '+ Add news': '+ Tambah berita', '+ Add news ▾': '+ Tambah berita ▾', 'One story': 'Satu berita', 'GSC report': 'Laporan GSC', 'Link, PDF, screenshot or pasted text': 'Pautan, PDF, tangkapan skrin atau teks', 'Paste text or email, or upload .eml, HTML or PDF': 'Tampal teks atau e-mel, atau muat naik .eml, HTML atau PDF', 'Coverage': 'Liputan',
   'Combined news: <b>supplied by GSC</b> and <b>wider news</b>': 'Berita gabungan: <b>dibekalkan oleh GSC</b> dan <b>berita lain</b>',
   'All Groups': 'Semua Kumpulan', 'MMC Group': 'Kumpulan MMC', 'Albukhary Group': 'Kumpulan Albukhary', 'All companies': 'Semua syarikat', 'Cards': 'Kad', 'Table': 'Jadual', 'Wording': 'Teks asal',
   'Daily Brief · MMC Group Media Monitoring': 'Ringkasan Harian · Pemantauan Media Kumpulan MMC',
@@ -260,7 +260,7 @@ function renderEditionBar(ed) {
       ${m.period_start ? `<span>${T('Coverage')} <b>${esc(fmtShort(m.period_start))} – ${esc(fmtDate(m.period_end))}</b></span>` : ''}
       ${m.published_at ? `<span class="hide-sm">${S.lang === 'ms' ? 'Diterbitkan' : 'Published'} <b>${esc(fmtTs(m.published_at))}</b></span>` : ''}</div>` : ''}
     <span class="spacer"></span>
-    ${m && m.type === 'daily' && can('daily_edit') ? `<button class="btn btn-sm btn-primary no-print" id="addNewsBtn">${T('+ Add news')}</button>` : ''}
+    ${m && m.type === 'daily' && can('daily_edit') ? `<button class="btn btn-sm btn-primary no-print" id="addNewsBtn" data-pop>${T('+ Add news ▾')}</button>` : ''}
     ${m && !m.placeholder ? `<div class="row no-print">${m.type === 'daily' ? `<button class="btn btn-sm btn-listen" id="listenBtn" aria-label="Read this Brief to me">${T('🔊 Listen')}</button>` : ''}<button class="btn btn-sm" id="shareBtn" data-pop>${T('Share ▾')}</button><button class="btn btn-sm" id="exportBtn" data-pop>${T('Export ▾')}</button></div>` : ''}`
   $('#listenBtn')?.addEventListener('click', () => startListen(m))
   $('#edPrev')?.addEventListener('click', () => go({ editionId: older.id }))
@@ -268,7 +268,7 @@ function renderEditionBar(ed) {
   $('#edSel')?.addEventListener('change', (e) => go({ editionId: e.target.value }))
   $('#edCal')?.addEventListener('click', (e) => openCalendar(e.currentTarget, m ? m.edition_date : list[0].edition_date))
   $('#shareBtn')?.addEventListener('click', (e) => openShare(e.currentTarget, m))
-  $('#addNewsBtn')?.addEventListener('click', () => openAddNews(m.edition_date))
+  $('#addNewsBtn')?.addEventListener('click', (e) => openAddMenu(e.currentTarget, m))
   $('#exportBtn')?.addEventListener('click', (e) => openExport(e.currentTarget, m))
 }
 
@@ -312,6 +312,17 @@ function openShare(anchor, m) {
   }))
 }
 
+function openAddMenu(anchor, m) {
+  const p = popover(anchor, `<div class="menu">
+    <button data-add="story"><b>${T('One story')}</b><br><span class="tiny muted">${T('Link, PDF, screenshot or pasted text')}</span></button>
+    <button data-add="gsc"><b>${T('GSC report')}</b><br><span class="tiny muted">${T('Paste text or email, or upload .eml, HTML or PDF')}</span></button>
+    <button data-add="wn"><b>${T('Wider news')}</b><br><span class="tiny muted">${T('Paste text or email, or upload .eml, HTML or PDF')}</span></button></div>`)
+  $$('[data-add]', p).forEach((b) => b.addEventListener('click', () => {
+    p.remove()
+    if (b.dataset.add === 'story') return openAddNews(m.edition_date)
+    S.adminTab = 'import'; S.importDate = m.edition_date; S.importFocus = b.dataset.add; go({ tab: 'admin' })
+  }))
+}
 function openExport(anchor, m) {
   const p = popover(anchor, `<div class="menu">
     <a href="/api/export/${esc(m.id)}.docx?mode=summary" data-x="docx_summary">Word — ${m.type === 'daily' ? 'summary (key highlights)' : 'full brief'}</a>
@@ -1003,13 +1014,17 @@ function adminImport(av) {
     <div class="row" style="margin-top:.6rem"><button class="btn" id="impPrev">Preview</button><button class="btn btn-primary" id="impSave" disabled>Save as draft</button><span class="small muted" id="impMsg"></span></div></section>
     <div id="impOut"></div>
     <section class="panel" style="margin-top:1rem"><h2>Add the wider news digest</h2>
-      <p class="small muted">Upload the digest (PDF or text). Each day's items are added to that day's edition as a separate, labelled section — never mixed into GSC's highlights — and the edition returns to draft for approval. Days without a GSC report are skipped.</p>
-      <div class="row"><input class="input" type="file" id="wnFile" accept=".pdf,.txt"><button class="btn" id="wnPrev">Preview</button><button class="btn btn-primary" id="wnSave" disabled>Add to editions</button></div>
+      <p class="small muted">Paste the wider news (text or the email body), or upload it as PDF, .eml, .html or .txt. You will see a preview with checks before anything is saved. Each article goes to the Brief with its own date, as a separate, labelled section — never mixed into GSC's highlights. Articles from a weekend or holiday go to the next Brief and keep their own date. Saving creates a draft; readers see nothing until it is approved and published.</p>
+      <div class="row" style="margin-bottom:.6rem"><label class="field">Upload a file<input class="input" type="file" id="wnFile" accept=".pdf,.eml,.html,.htm,.txt"></label>
+        <label class="field">Only add to the Brief for (optional)<input class="input" type="date" id="wnOnly" value="${esc(S.importDate || '')}"></label></div>
+      <textarea class="input" id="wnText" rows="10" placeholder="Monday 21 December 2026&#10;&#10;1. Headline&#10;What happened · …&#10;Impact · …&#10;Source · Publisher · 20 Dec 2026"></textarea>
+      <div class="row" style="margin-top:.6rem"><button class="btn" id="wnPrev">Preview</button><button class="btn btn-primary" id="wnSave" disabled>Add to editions</button></div>
       <div id="wnOut" style="margin-top:.8rem"></div></section>`
   const wnSend = async (mode) => {
-    const f = $('#wnFile').files[0]; if (!f) { toast('Choose the digest file first.'); return null }
-    const fd = new FormData(); fd.append('file', f); fd.append('mode', mode)
-    return api('/api/admin/daily/digest', { method: 'POST', body: fd, allowError: true })
+    const f = $('#wnFile').files[0], only = $('#wnOnly').value ? 'D-' + $('#wnOnly').value : ''
+    if (f) { const fd = new FormData(); fd.append('file', f); fd.append('mode', mode); fd.append('only', only); return api('/api/admin/daily/digest', { method: 'POST', body: fd, allowError: true }) }
+    if (!$('#wnText').value.trim()) { toast('Paste the wider news, or choose a file.'); return null }
+    return api('/api/admin/daily/digest', { method: 'POST', body: { text: $('#wnText').value, mode, only }, allowError: true })
   }
   $('#wnPrev').addEventListener('click', async () => {
     const r = await wnSend('preview'); if (!r) return
@@ -1025,6 +1040,10 @@ function adminImport(av) {
     toast(`Wider news items added to ${plural(r.saved.length, 'edition')} as new drafts. Submit them for approval from Editions.`, 6000)
     await refreshBoot(); S.adminTab = 'editions'; renderAdmin($('#view'))
   })
+  if (S.importFocus) {
+    const el = S.importFocus === 'wn' ? $('#wnText') : $('#impText'); S.importFocus = ''
+    setTimeout(() => { el.closest('.panel').scrollIntoView({ behavior: 'smooth', block: 'start' }); el.focus({ preventScroll: true }) }, 50)
+  }
   let last = null
   const send = async (mode, replace = false) => {
     const file = $('#impFile').files[0]
@@ -1458,7 +1477,7 @@ function tourStepsMS() {
     { sel: '#sec-wn + .ind-chips', tab: 'summary', title: 'Berita lain, mengikut industri', body: 'Berita perniagaan di luar pemantauan GSC, disusun mengikut industri. Tekan industri untuk menapis; tekan tajuk untuk membuka <b>Apa yang berlaku</b> dan <b>Kesan</b>. Titik biru menandakan berita berkaitan MMC.' },
     { sel: '#noteBar', tab: 'summary', title: 'Nota, maklum balas dan serlahan', body: '<b>Tambah nota</b> dan <b>Maklum balas</b>: tekan, kemudian tekan berita. <b>Serlahkan</b>: pilih teks dan pilih warna. Hanya anda dan pentadbir Ringkasan boleh melihatnya.' },
     { sel: '#exportBtn', title: 'Kongsi dan eksport', body: '<b>Kongsi</b> menghantar pautan yang dilindungi; penerima tetap perlu log masuk dengan kod mereka sendiri. <b>Eksport</b> memberikan fail Word atau PDF untuk dicetak.' },
-    { sel: '#addNewsBtn', title: 'Tambah berita (editor)', body: 'Tampal pautan, muat naik PDF atau tangkapan skrin, atau tampal teks. Ringkasan akan membacanya dan menyediakan draf tajuk, ringkasan dan analisis. Semak draf, kemudian tambah.' },
+    { sel: '#addNewsBtn', title: 'Tambah berita (editor)', body: 'Tambah satu berita (pautan, PDF, tangkapan skrin atau teks), atau import laporan GSC atau berita lain dengan menampal teks atau e-mel, atau muat naik .eml, HTML atau PDF. Anda sentiasa melihat pratonton dan semakan dahulu, dan pembaca tidak melihat apa-apa sehingga ia diterbitkan.' },
     { sel: '#themeBtn', title: 'Terang atau gelap', body: 'Tukar antara mod terang dan gelap.' },
     { sel: '#guideBtn', title: 'Perlukan peringatan?', body: 'Ulang lawatan ini atau baca panduan penuh di sini bila-bila masa.' },
   ]
@@ -1479,7 +1498,7 @@ function tourStepsEN() {
     { sel: '#sec-wn + .ind-chips', tab: 'summary', title: 'Wider news, by industry', body: 'Business news beyond GSC\u2019s monitoring, sorted by industry. Tap an industry to show only that one; tap a headline to open <b>What happened</b> and <b>Impact</b>. A blue dot marks news linked to MMC.' },
     { sel: '#noteBar', tab: 'summary', title: 'Notes, feedback and highlights', body: '<b>Add note</b> and <b>Feedback</b>: click, then click a story. <b>Highlight</b>: select any text and pick a colour. Only you and the Brief\u2019s administrators can see them.' },
     { sel: '#exportBtn', title: 'Share and export', body: '<b>Share</b> sends a protected link; recipients still sign in with their own code. <b>Export</b> gives a Word file or a printable PDF.' },
-    { sel: '#addNewsBtn', title: 'Add news (editors)', body: 'Paste a link, upload a PDF or a screenshot, or paste text. The Brief reads it and drafts the headline, brief and insight. Check the draft, then add it.' },
+    { sel: '#addNewsBtn', title: 'Add news (editors)', body: 'Add one story (a link, PDF, screenshot or pasted text), or import a whole GSC report or the wider news by pasting the text or email, or uploading .eml, HTML or PDF. You always see a preview with checks first, and nothing reaches readers until it is published.' },
     { sel: '#themeBtn', title: 'Light or dark', body: 'Switch between light and dark mode.' },
     { sel: '#guideBtn', title: 'Need a reminder?', body: 'Replay this tour or read the full guide here at any time.' },
   ]
