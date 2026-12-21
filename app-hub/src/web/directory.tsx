@@ -91,9 +91,19 @@ function AppCard({ app, onSignIn, feedback }: { app: DirectoryApp; onSignIn: () 
       data-app={app.name}
       data-access={app.access}
     >
-      <AppIcon name={app.name} src={app.logo_url} />
+      <span class="app-icon-wrap">
+        <AppIcon name={app.name} src={app.logo_url} />
+        {app.demo && (
+          <span class="demo-badge" aria-hidden="true">
+            Demo
+          </span>
+        )}
+      </span>
       <div class="card-body">
-        <h2 class="card-title">{app.name}</h2>
+        <h2 class="card-title">
+          {app.name}
+          {app.demo && <SrOnly> (demo app)</SrOnly>}
+        </h2>
         <p class="card-desc">{app.description || app.pending_note}</p>
         {app.category && <span class="tag tag-category">{app.category}</span>}
         <div class="card-actions">

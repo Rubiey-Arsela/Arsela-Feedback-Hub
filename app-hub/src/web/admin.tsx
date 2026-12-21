@@ -94,6 +94,7 @@ interface Draft {
   featured: boolean;
   visible: boolean;
   open_to_all: boolean;
+  demo: boolean;
   domains: string[];
   options: Record<Platform, AdminInstallOption & { enabled: boolean }>;
 }
@@ -121,6 +122,7 @@ function toDraft(a: AdminApp | null): Draft {
     featured: a?.featured ?? false,
     visible: a?.visible ?? true,
     open_to_all: a?.open_to_all ?? false,
+    demo: a?.demo ?? false,
     domains: a?.domains ?? [],
     options,
   };
@@ -138,6 +140,7 @@ function fromDraft(d: Draft) {
     featured: d.featured,
     visible: d.visible,
     open_to_all: d.open_to_all,
+    demo: d.demo,
     domains: d.domains,
     install_options: PLATFORMS.filter((p) => d.options[p].enabled).map((p) => {
       const { enabled: _e, ...o } = d.options[p];
@@ -647,6 +650,14 @@ function AppForm({
             />{" "}
             Highlight this card
           </label>
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={d.demo}
+              onChange={(e) => set("demo", e.currentTarget.checked)}
+            />{" "}
+            Demo app (shows a “Demo” badge, e.g. for presentations)
+          </label>
         </fieldset>
 
         <fieldset class="box stack">
@@ -956,6 +967,7 @@ function AppList({ config }: { config: Config }) {
                   <span class="tags">
                     {!a.visible && <span class="tag tag-warn">Hidden</span>}
                     {a.featured && <span class="tag">Highlighted</span>}
+                    {a.demo && <span class="tag tag-demo">Demo</span>}
                     {!a.resolved_url && (
                       <span class="tag tag-warn">No link yet</span>
                     )}

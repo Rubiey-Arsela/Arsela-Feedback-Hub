@@ -91,6 +91,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .card-featured { border: 2px solid var(--blue); padding: calc(1.4rem - 1px) calc(1.25rem - 1px); }
 .card-placeholder { background: #fbfcfd; }
 .card-placeholder .app-icon { opacity: .85; }
+.app-icon-wrap { position: relative; flex: none; display: inline-flex; }
+.demo-badge { position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%); padding: .08rem .45rem; border-radius: 999px; background: var(--blue-dark); color: #fff; font-size: .66rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 1.5; box-shadow: 0 0 0 2px #fff; white-space: nowrap; }
+.tag-demo { background: var(--blue-dark); color: #fff; }
 .app-icon { flex: none; width: 64px; height: 64px; border-radius: 14px; object-fit: contain; background: var(--blue-tint); }
 img.app-icon[src$=".png"] { padding: 8px; }
 .app-icon-letter { display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.6rem; }

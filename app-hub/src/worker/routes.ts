@@ -69,6 +69,7 @@ function optionStatements(c: Context<AppEnv>, appId: number, input: AppInput) {
 async function accessStatements(c: Context<AppEnv>, appId: number, input: AppInput) {
   const db = c.env.HUB_DB;
   const out: D1PreparedStatement[] = [];
+  if (input.demo !== undefined) out.push(db.prepare('UPDATE hub_apps SET demo = ? WHERE id = ?').bind(input.demo ? 1 : 0, appId));
   if (input.open_to_all !== undefined) out.push(db.prepare('UPDATE hub_apps SET open_to_all = ? WHERE id = ?').bind(input.open_to_all ? 1 : 0, appId));
   if (input.domains !== undefined) {
     const known = new Set(((await db.prepare('SELECT domain FROM hub_domains').all<{ domain: string }>()).results ?? []).map((r) => r.domain.toLowerCase()));

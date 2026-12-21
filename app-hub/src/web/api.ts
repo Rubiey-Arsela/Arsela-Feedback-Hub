@@ -15,6 +15,8 @@ export interface DirectoryApp {
   pending_note: string;
   logo_url: string | null;
   featured: boolean;
+  /** A demo app: the card shows a "Demo" badge. */
+  demo: boolean;
   /** open: can open. sign_in: signed out. locked: no access for this person. pending: no link yet. */
   access: 'open' | 'sign_in' | 'locked' | 'pending';
   install_options: InstallOption[];
@@ -42,6 +44,7 @@ export interface AdminApp {
   featured: boolean;
   visible: boolean;
   open_to_all: boolean;
+  demo: boolean;
   domains: string[];
   updated_at: string;
   updated_by: string;

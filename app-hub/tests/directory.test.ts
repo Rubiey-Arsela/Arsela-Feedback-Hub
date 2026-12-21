@@ -25,7 +25,7 @@ describe('staff directory', () => {
     expect(byName['Haqsetara']).toMatchObject({ url: 'https://humanrightsos.pages.dev/login', description: 'A migrant workers app.', logo_url: '/icons/haqsetara.png' });
     expect(byName['Evolusi Learning']).toMatchObject({ url: 'https://evolusilearning.com/en/home', category: 'Training', logo_url: '/icons/evolusi.png' });
     expect(byName['Comentrix']).toMatchObject({ url: 'https://comentrix.pages.dev/', category: 'Compliance', logo_url: '/icons/comentrix.png' });
-    expect(byName['MMC Daily Brief']).toMatchObject({ url: 'https://mmc-group-brief.arsela.workers.dev/', access: 'open', category: 'Insights', logo_url: '/icons/mmc.png' });
+    expect(byName['MMC Daily Brief']).toMatchObject({ url: 'https://mmc-group-brief.arsela.workers.dev/', access: 'open', demo: true, category: 'Insights', logo_url: '/icons/mmc.png' });
     // No install options until an admin adds and verifies one (including CoProjecta).
     for (const a of r.json.apps.slice(0, 11)) expect(a.install_options).toEqual([]);
     for (const a of r.json.apps.slice(0, 11)) expect(a.logo_url).toMatch(/^\/(icons|brand)\//);
@@ -72,5 +72,17 @@ describe('staff directory', () => {
   it('keeps directory data in the App Hub database, not Feedback Hub', async () => {
     const t = await env.IDENTITY_DB.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'hub_%'`).all();
     expect(t.results).toEqual([]);
+  });
+});
+
+describe('demo apps', () => {
+  it('only the MMC Daily Brief is marked as a demo, and admins can turn the badge on and off', async () => {
+    const admin = await adminCookie();
+    const apps = (await api(admin.cookie, 'GET', '/api/apps')).json.apps;
+    expect(apps.filter((a: any) => a.demo).map((a: any) => a.name)).toEqual(['MMC Daily Brief']);
+    const id = (await api(admin.cookie, 'POST', '/api/admin/apps', appBody({ demo: true }))).json.app.id;
+    expect((await api(admin.cookie, 'GET', '/api/admin/apps')).json.apps.find((a: any) => a.id === id).demo).toBe(true);
+    await api(admin.cookie, 'PUT', `/api/admin/apps/${id}`, appBody({ demo: false }));
+    expect((await api(admin.cookie, 'GET', '/api/admin/apps')).json.apps.find((a: any) => a.id === id).demo).toBe(false);
   });
 });

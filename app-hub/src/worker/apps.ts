@@ -82,6 +82,8 @@ export const appInput = z
     install_options: z.array(installOptionInput).max(PLATFORMS.length),
     // Who can open it. Left out = keep the current setting.
     open_to_all: z.boolean().optional(),
+    // Shows a "Demo" badge on the card. Left out = keep the current setting.
+    demo: z.boolean().optional(),
     domains: z.array(z.string().trim().toLowerCase().max(100)).max(50).optional(),
   })
   .superRefine((a, ctx) => {
@@ -106,6 +108,7 @@ export interface AppRow {
   featured: number;
   visible: number;
   open_to_all: number;
+  demo: number;
   sort_order: number;
   updated_at: string;
   updated_by: string;
@@ -168,6 +171,7 @@ export function publicApp(env: Env, a: AppRow, options: InstallRow[], access: Ap
     access: !link ? 'pending' : access.allowed ? 'open' : access.reason === 'signed_out' ? 'sign_in' : 'locked',
     logo_url: logoUrl(a),
     featured: a.featured === 1,
+    demo: a.demo === 1,
     install_options: !access.allowed ? [] : options.filter((o) => o.verified === 1).map((o) => ({ platform: o.platform, url: o.url || null, instructions: o.instructions })),
   };
 }
@@ -188,6 +192,7 @@ export function adminApp(env: Env, a: AppRow, options: InstallRow[], domains: st
     featured: a.featured === 1,
     visible: a.visible === 1,
     open_to_all: a.open_to_all === 1,
+    demo: a.demo === 1,
     domains,
     sort_order: a.sort_order,
     updated_at: a.updated_at,
