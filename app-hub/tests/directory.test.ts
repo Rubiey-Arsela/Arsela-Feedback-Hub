@@ -25,7 +25,7 @@ describe('staff directory', () => {
     expect(byName['Haqsetara']).toMatchObject({ url: 'https://humanrightsos.pages.dev/login', description: 'A migrant workers app.', logo_url: '/icons/haqsetara.png' });
     expect(byName['Evolusi Learning']).toMatchObject({ url: 'https://evolusilearning.com/en/home', category: 'Training', logo_url: '/icons/evolusi.png' });
     expect(byName['Comentrix']).toMatchObject({ url: 'https://comentrix.pages.dev/', category: 'Compliance', logo_url: '/icons/comentrix.png' });
-    expect(byName['MMC Daily Brief']).toMatchObject({ url: null, access: 'pending', category: 'Insights', logo_url: '/icons/mmc.png' });
+    expect(byName['MMC Daily Brief']).toMatchObject({ url: 'https://mmc-group-brief.arsela.workers.dev/', access: 'open', category: 'Insights', logo_url: '/icons/mmc.png' });
     // No install options until an admin adds and verifies one (including CoProjecta).
     for (const a of r.json.apps.slice(0, 11)) expect(a.install_options).toEqual([]);
     for (const a of r.json.apps.slice(0, 11)) expect(a.logo_url).toMatch(/^\/(icons|brand)\//);
