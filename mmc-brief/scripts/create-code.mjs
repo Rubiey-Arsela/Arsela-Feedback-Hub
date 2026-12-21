@@ -9,7 +9,8 @@
 //
 // Options: --local | --remote (required), --label, --roles r1,r2 (default reader),
 //   --ws mmc,albukhary (default both), --types daily,weekly (default both),
-//   --email (bind the code to one address), --code (chosen reader code), --days (expiry; default none)
+//   --email (bind the code to one address), --code (chosen reader code), --days (expiry; default none),
+//   --allow-short-staff (accept a short chosen staff code; needs --email)
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
@@ -34,7 +35,8 @@ const norm = (c) => c.toUpperCase().replace(/[^A-Z0-9]/g, '')
 let code = opt('code')
 if (code) {
   if (norm(code).length < 4) { console.error('A chosen code needs at least 4 letters or digits.'); process.exit(1) }
-  if (norm(code).length < 12 && roles.some((r) => r !== 'reader')) { console.error('Staff codes must be generated: leave --code out.'); process.exit(1) }
+  // --allow-short-staff: the owner's explicit choice to accept a short staff code; it must be bound to one email.
+  if (norm(code).length < 12 && roles.some((r) => r !== 'reader') && !(flag('allow-short-staff') && opt('email'))) { console.error('Staff codes must be generated: leave --code out (or pass --allow-short-staff with --email).'); process.exit(1) }
 } else {
   const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
   code = [0, 1, 2].map(() => [...randomBytes(4)].map((b) => A[b % A.length]).join('')).join('-')
