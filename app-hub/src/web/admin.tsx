@@ -39,6 +39,11 @@ const ICONS: { key: string; label: string; src: string }[] = [
     src: "/icons/weekly-brief.svg",
   },
   {
+    key: "mmc",
+    label: "MMC (logo from mmc.com.my)",
+    src: "/icons/mmc.png",
+  },
+  {
     key: "costentra",
     label: "Costentra (logo from its site)",
     src: "/icons/costentra.png",

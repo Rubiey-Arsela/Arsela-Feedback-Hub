@@ -1,13 +1,16 @@
+import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { adminCookie, api, appBody, staffCookie } from './helpers';
 
 const OPEN = ['Arsela Feedback Hub', 'Comentrix', 'Evolusi Learning'];
 const ALL = ['Arsela Feedback Hub', 'CoProjecta', 'Coordinatra', 'Maida Vale Weekly Brief', 'Costentra', 'WiraSafe', 'Beacon by Arsela', 'Haqsetara', 'Evolusi Learning', 'Comentrix'];
+// Listed for everyone, but no one can open it until its link is added.
+const PENDING = ['MMC Daily Brief'];
 
 async function openable(cookie: string | null) {
   const apps = (await api(cookie, 'GET', '/api/apps')).json.apps as any[];
   // Everyone sees every app; only the ones they can open carry a link.
-  expect(apps.map((a) => a.name)).toEqual(expect.arrayContaining(ALL));
+  expect(apps.map((a) => a.name)).toEqual(expect.arrayContaining([...ALL, ...PENDING]));
   for (const a of apps) if (a.access !== 'open') expect(a.url).toBeNull();
   return apps.filter((a) => a.access === 'open').map((a) => a.name).sort();
 }
@@ -111,5 +114,22 @@ describe('who can open which app', () => {
     expect((await api(admin.cookie, 'PUT', `/api/admin/apps/${id}`, appBody({ name: 'Access Pilot', domains: ['gmail.com'] }))).status).toBe(400);
     expect((await api(sfr.cookie, 'PUT', '/api/admin/people/access', { email: sfr.user.email, app_id: id, effect: 'grant' })).status).toBe(403);
     expect((await api(sfr.cookie, 'GET', '/api/admin/people?email=a@b.co')).status).toBe(403);
+  });
+
+  it('MMC Daily Brief: only Arsela Resources and MMC staff can open it once its link is added', async () => {
+    const before = (await api(null, 'GET', '/api/apps')).json.apps.find((a: any) => a.name === 'MMC Daily Brief');
+    expect(before).toMatchObject({ access: 'pending', url: null, pending_note: 'Link to be confirmed', logo_url: '/icons/mmc.png' });
+    const admin = await adminCookie();
+    const row = (await api(admin.cookie, 'GET', '/api/admin/apps')).json.apps.find((a: any) => a.name === 'MMC Daily Brief');
+    expect([...row.domains].sort()).toEqual(['arselaresources.com.au', 'mmc.com.my']);
+
+    await env.HUB_DB.prepare("UPDATE hub_apps SET launch_url = 'https://mmc-daily-brief.example/' WHERE name = 'MMC Daily Brief'").run();
+    expect(await openable((await staffCookie('arselaresources.com.au')).cookie)).toContain('MMC Daily Brief');
+    expect(await openable((await staffCookie('mmc.com.my')).cookie)).toContain('MMC Daily Brief');
+    for (const d of ['maidavale.com.my', 'meridienone.ai', 'sfr.com.my', 'example.test']) {
+      expect(await openable((await staffCookie(d)).cookie)).not.toContain('MMC Daily Brief');
+    }
+    expect(await openable(null)).not.toContain('MMC Daily Brief');
+    await env.HUB_DB.prepare("UPDATE hub_apps SET launch_url = '' WHERE name = 'MMC Daily Brief'").run();
   });
 });

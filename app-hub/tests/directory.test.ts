@@ -12,7 +12,7 @@ describe('staff directory', () => {
     const r = await api(cookie, 'GET', '/api/apps');
     expect(r.status).toBe(200);
     const names = r.json.apps.map((a: any) => a.name);
-    expect(names.slice(0, 10)).toEqual(['Arsela Feedback Hub', 'CoProjecta', 'Coordinatra', 'Maida Vale Weekly Brief', 'Costentra', 'WiraSafe', 'Beacon by Arsela', 'Haqsetara', 'Evolusi Learning', 'Comentrix']);
+    expect(names.slice(0, 11)).toEqual(['Arsela Feedback Hub', 'CoProjecta', 'Coordinatra', 'Maida Vale Weekly Brief', 'MMC Daily Brief', 'Costentra', 'WiraSafe', 'Beacon by Arsela', 'Haqsetara', 'Evolusi Learning', 'Comentrix']);
     const byName = Object.fromEntries(r.json.apps.map((a: any) => [a.name, a]));
     expect(byName['Arsela Feedback Hub'].url).toBe('https://feedback.test/');
     expect(byName['Arsela Feedback Hub'].featured).toBe(true);
@@ -25,9 +25,10 @@ describe('staff directory', () => {
     expect(byName['Haqsetara']).toMatchObject({ url: 'https://humanrightsos.pages.dev/login', description: 'A migrant workers app.', logo_url: '/icons/haqsetara.png' });
     expect(byName['Evolusi Learning']).toMatchObject({ url: 'https://evolusilearning.com/en/home', category: 'Training', logo_url: '/icons/evolusi.png' });
     expect(byName['Comentrix']).toMatchObject({ url: 'https://comentrix.pages.dev/', category: 'Compliance', logo_url: '/icons/comentrix.png' });
+    expect(byName['MMC Daily Brief']).toMatchObject({ url: null, access: 'pending', category: 'Insights', logo_url: '/icons/mmc.png' });
     // No install options until an admin adds and verifies one (including CoProjecta).
-    for (const a of r.json.apps.slice(0, 10)) expect(a.install_options).toEqual([]);
-    for (const a of r.json.apps.slice(0, 10)) expect(a.logo_url).toMatch(/^\/(icons|brand)\//);
+    for (const a of r.json.apps.slice(0, 11)) expect(a.install_options).toEqual([]);
+    for (const a of r.json.apps.slice(0, 11)) expect(a.logo_url).toMatch(/^\/(icons|brand)\//);
   });
 
   it('exposes the configurable feedback URL and changes with configuration', async () => {
