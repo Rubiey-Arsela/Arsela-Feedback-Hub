@@ -60,6 +60,12 @@ export function parseDigest(raw: string, tax: Taxonomy): DigestParse {
         it.what = w.slice(0, cut).trim()
       }
     }
+    // The digest is written for its compiler ("S1"); readers of this Brief are the Group.
+    for (const f of ['headline', 'what', 'impact'] as const) {
+      const before = it[f]
+      it[f] = it[f].replace(/\bS1(?:'s)?\s+(treasury|finance|team|management|group|teams)\b/gi, (_m, w) => `group ${w.toLowerCase()}`).replace(/\bS1(?:'s)?\b/g, 'the Group')
+      if (it[f] !== before) flags.push({ level: 'info', where: `${day.date} #${it.n}`, message: `A reference to the digest's compiler ("S1") in ${f === 'what' ? 'What happened' : f === 'impact' ? 'Impact' : 'the headline'} was changed to refer to the Group.` })
+    }
     if (!it.source) flags.push({ level: 'warn', where: `${day.date} #${it.n}`, message: `No source stated: "${it.headline.slice(0, 70)}"` })
     if (!it.what) flags.push({ level: 'warn', where: `${day.date} #${it.n}`, message: 'No "What happened" text.' })
     it.company_ids = detectCompanies(tax, `${it.headline} ${it.what} ${it.impact}`).filter((id) => tax.byId[id]?.group_id !== 'external')
@@ -174,4 +180,17 @@ export function byArticleDate(parsed: DigestParse): DigestParse {
     return { date, digest }
   })
   return { days, flags, stats: { days: days.length, items: days.reduce((n, d) => n + d.digest.items.length, 0) } }
+}
+
+// Adds a newly imported digest to the one an edition already has. Existing items keep their
+// ids (reader notes and the Bahasa Melayu version are attached to them); only headlines not
+// already present are added, numbered after the existing ones. Nothing is removed.
+export function mergeDigest(existing: DailyDigest | undefined, incoming: DailyDigest, date: string): { digest: DailyDigest; added: number; already: number } {
+  if (!existing?.items?.length) return { digest: incoming, added: incoming.items.length, already: 0 }
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  const have = new Set(existing.items.map((it) => norm(it.headline)))
+  let n = Math.max(0, ...existing.items.map((it) => it.n || 0))
+  const fresh = incoming.items.filter((it) => !have.has(norm(it.headline))).map((it) => ({ ...it, n: ++n, id: `wn-${date}-${n}` }))
+  const watch = [...existing.watch || [], ...(incoming.watch || []).filter((w) => !(existing.watch || []).includes(w))]
+  return { digest: { ...existing, intro: existing.intro || incoming.intro, items: [...existing.items, ...fresh], watch }, added: fresh.length, already: incoming.items.length - fresh.length }
 }

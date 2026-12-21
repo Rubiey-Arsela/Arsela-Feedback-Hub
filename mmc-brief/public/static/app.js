@@ -7,8 +7,13 @@ const $ = (s, el = document) => el.querySelector(s)
 const $$ = (s, el = document) => [...el.querySelectorAll(s)]
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? u : '')
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const DOW_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const MONTHS_MS = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogos', 'Sep', 'Okt', 'Nov', 'Dis']
+const DOW_MS = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu']
+const isBM = () => typeof S !== 'undefined' && S.lang === 'ms'
+const MONTHS = new Proxy([], { get: (_, k) => (isBM() ? MONTHS_MS : MONTHS_EN)[k] })
+const DOW = new Proxy([], { get: (_, k) => (isBM() ? DOW_MS : DOW_EN)[k] })
 const d0 = (iso) => new Date(iso + 'T00:00:00Z')
 const fmtDate = (iso, opt = {}) => {
   if (!iso) return ''
@@ -80,13 +85,55 @@ document.addEventListener('pointerout', (e) => { if (e.target.closest('[data-tip
 // --------------------------------------------------------------- state
 const S = {
   me: null, boot: null, product: 'daily', editionId: null, tab: 'summary', group: 'all', company: '', mode: 'cards',
-  cache: {}, companies: {}, adminTab: 'editions',
+  cache: {}, companies: {}, adminTab: 'editions', lang: (() => { try { return localStorage.getItem('mmcb-lang') === 'ms' ? 'ms' : 'en' } catch { return 'en' } })(), tr: {},
 }
+// ------------------------------------------------------------ language (EN / BM)
+// Interface wording in Bahasa Melayu; report text comes from the edition's own BM version.
+const BM = {
+  'Executive Summary': 'Ringkasan Eksekutif', 'Full Report': 'Laporan Penuh', 'Ask': 'Tanya', 'Trends': 'Trend', 'Macro Indicators': 'Penunjuk Makro', 'Search Archive': 'Cari Arkib', 'Watchlist': 'Senarai Pantau', 'Admin': 'Admin',
+  'Daily Brief': 'Ringkasan Harian', 'Weekly Brief': 'Ringkasan Mingguan', 'Sign out': 'Log keluar', 'Signed in as': 'Log masuk sebagai', 'Guide': 'Panduan',
+  'Published': 'Diterbitkan', 'Share ▾': 'Kongsi ▾', 'Export ▾': 'Eksport ▾', '+ Add news': '+ Tambah berita', 'Coverage': 'Liputan',
+  'Combined news: <b>supplied by GSC</b> and <b>wider news</b>': 'Berita gabungan: <b>dibekalkan oleh GSC</b> dan <b>berita lain</b>',
+  'All Groups': 'Semua Kumpulan', 'MMC Group': 'Kumpulan MMC', 'Albukhary Group': 'Kumpulan Albukhary', 'All companies': 'Semua syarikat', 'Cards': 'Kad', 'Table': 'Jadual', 'Wording': 'Teks asal',
+  'Daily Brief · MMC Group Media Monitoring': 'Ringkasan Harian · Pemantauan Media Kumpulan MMC',
+  'Combined news for MMC Group and the Albukhary Group: news supplied by GSC and wider news.': 'Berita gabungan untuk Kumpulan MMC dan Kumpulan Albukhary: berita yang dibekalkan oleh GSC dan berita lain.',
+  'GSC key highlights': 'Sorotan utama GSC', 'in current filter': 'dalam tapisan semasa', 'MMC Group stories': 'Berita Kumpulan MMC', 'Albukhary Group stories': 'Berita Kumpulan Albukhary',
+  'wider news': 'berita lain', 'Media records': 'Rekod media', 'unique stories': 'berita unik', 'Wider news': 'Berita lain', 'sorted into the sections below': 'disusun dalam bahagian di bawah',
+  'New stories': 'Berita baharu', 'continuing': 'berterusan', 'no earlier edition': 'tiada edisi terdahulu',
+  'Daily Executive Highlights': 'Sorotan Eksekutif Harian', 'What has changed since the previous edition': 'Apa yang berubah sejak edisi sebelumnya', 'What Has Changed Since the Previous Edition': 'Apa yang Berubah Sejak Edisi Sebelumnya',
+  'No highlights in this filter.': 'Tiada sorotan dalam tapisan ini.', 'Company not tagged': 'Syarikat tidak ditanda',
+  'Overall Key Takeaways': 'Rumusan Utama', 'as supplied by GSC': 'seperti dibekalkan oleh GSC', 'Wider News': 'Berita Lain',
+  'A. MMC Group': 'A. Kumpulan MMC', 'Other key highlights': 'Sorotan utama lain', 'B. DRB-HICOM Group': 'B. Kumpulan DRB-HICOM', 'C. Tradewinds Group': 'C. Kumpulan Tradewinds', 'D. Other Albukhary Group': 'D. Kumpulan Albukhary Lain', 'Market, Policy & Other News': 'Pasaran, Dasar & Berita Lain',
+  'Brief': 'Ringkasan', 'Insight': 'Analisis', 'Original article': 'Artikel asal', 'Article file ↗': 'Fail artikel ↗', 'Article': 'Artikel', 'What happened': 'Apa yang berlaku', 'Impact': 'Kesan', 'Relevant to:': 'Berkaitan dengan:', 'Source:': 'Sumber:', 'Original headline:': 'Tajuk asal:',
+  'Related previous coverage': 'Liputan berkaitan sebelum ini', 'Link not supplied': 'Pautan tidak dibekalkan', 'Market & policy': 'Pasaran & dasar',
+  'Key Highlights — MMC Group': 'Sorotan Utama — Kumpulan MMC', 'Other Key Highlights': 'Sorotan Utama Lain', 'MMC Group Company Media Coverage': 'Liputan Media Syarikat Kumpulan MMC',
+  'Key Highlights — DRB-HICOM Group': 'Sorotan Utama — Kumpulan DRB-HICOM', 'Key Highlights — Tradewinds Group': 'Sorotan Utama — Kumpulan Tradewinds', 'Other Albukhary Group Media Coverage': 'Liputan Media Kumpulan Albukhary Lain',
+  'Front-Page Business News Highlights': 'Sorotan Berita Perniagaan Muka Depan', 'Signals and watch items': 'Isyarat dan perkara untuk dipantau',
+  'Date': 'Tarikh', 'Headline': 'Tajuk', 'Company': 'Syarikat', 'Media title': 'Media', 'Attachment': 'Lampiran', 'View': 'Lihat', 'Not supplied': 'Tidak dibekalkan', 'No front-page records.': 'Tiada rekod muka depan.',
+  'No records in this filter.': 'Tiada rekod dalam tapisan ini.', 'No highlights in this section for the current filter.': 'Tiada sorotan dalam bahagian ini bagi tapisan semasa.', 'same story': 'berita yang sama', 'sources · related coverage': 'sumber · liputan berkaitan',
+  'Relevant to': 'Berkaitan dengan', 'Source': 'Sumber', 'All': 'Semua',
+  'Ports & Logistics': 'Pelabuhan & Logistik', 'Energy & Utilities': 'Tenaga & Utiliti', 'Engineering & Construction': 'Kejuruteraan & Pembinaan', 'Aviation': 'Penerbangan', 'Property': 'Hartanah', 'Automotive': 'Automotif',
+  'Agribusiness & Food Security': 'Agroperniagaan & Keselamatan Makanan', 'Financial Services': 'Perkhidmatan Kewangan', 'Media & Technology': 'Media & Teknologi', 'Market & Policy': 'Pasaran & Dasar',
+  'Check the original source before relying on any item.': 'Semak sumber asal sebelum bergantung pada mana-mana berita.',
+  'No earlier edition is available to compare with.': 'Tiada edisi terdahulu untuk dibandingkan.', 'NEW': 'BAHARU', 'CONTINUING': 'BERTERUSAN', 'untagged': 'tidak ditanda',
+  '📝 Add note': '📝 Tambah nota', '💬 Feedback': '💬 Maklum balas', '🖍 Highlight': '🖍 Serlahkan', 'My notes': 'Nota saya', "Everyone's": 'Semua orang',
+  'Select any text in the Brief, then pick a colour.': 'Pilih mana-mana teks dalam Ringkasan, kemudian pilih warna.',
+  '🔊 Listen': '🔊 Dengar',
+  'Ports & Marine Logistics': 'Pelabuhan & Logistik Marin', 'Postal, Courier & Logistics Services': 'Perkhidmatan Pos, Kurier & Logistik', 'Engineering, Construction & Infrastructure': 'Kejuruteraan, Pembinaan & Infrastruktur',
+  'Real Estate, Property & Hospitality': 'Hartanah & Hospitaliti', 'Aviation Infrastructure': 'Infrastruktur Penerbangan', 'Energy & Power Generation': 'Tenaga & Penjanaan Kuasa', 'Food Security & Agro-Business': 'Keselamatan Makanan & Agroperniagaan',
+  'Automotive Manufacturing & Distribution': 'Pembuatan & Pengedaran Automotif', 'Media & Broadcasting': 'Media & Penyiaran',
+}
+const T = (en) => (S.lang === 'ms' && BM[en]) || en
+const trOf = () => (S.lang === 'ms' && S.product === 'daily' && S.tr[S.editionId]) || null
+const hx = (h, f) => trOf()?.items['h:' + h.id]?.[f] || h[f]
+const wx = (it, f) => trOf()?.items['w:' + it.id]?.[f] || it[f]
+const tkx = (tk, i) => trOf()?.items['t:' + i]?.text || tk
 const TABS = [
   ['summary', 'Executive Summary'], ['report', 'Full Report'], ['ask', 'Ask'], ['trends', 'Trends'],
   ['indicators', 'Macro Indicators'], ['archive', 'Search Archive'], ['watchlist', 'Watchlist', 'weekly'], ['admin', 'Admin', 'staff'],
 ]
-const GROUP_LABEL = { mmc: 'A. MMC Group', other: 'Other key highlights', drb_hicom: 'B. DRB-HICOM Group', tradewinds: 'C. Tradewinds Group', albukhary: 'D. Other Albukhary Group', market: 'Market, Policy & Other News' }
+const GROUP_LABEL_EN = { mmc: 'A. MMC Group', other: 'Other key highlights', drb_hicom: 'B. DRB-HICOM Group', tradewinds: 'C. Tradewinds Group', albukhary: 'D. Other Albukhary Group', market: 'Market, Policy & Other News' }
+const GROUP_LABEL = new Proxy({}, { get: (_, k) => T(GROUP_LABEL_EN[k]) })
 const SECTION_ORDER = ['mmc', 'other', 'drb_hicom', 'tradewinds', 'albukhary', 'market']
 const GROUP_ORDER = ['mmc', 'other', 'drb_hicom', 'tradewinds']
 const isStaff = () => S.me && S.me.permissions.includes('admin_area')
@@ -152,6 +199,8 @@ async function boot() {
     try { localStorage.setItem('mmcb-theme', next) } catch (e) {}
   })
   $('#guideBtn').addEventListener('click', (e) => openGuideMenu(e.currentTarget))
+  $$('#langSwitch [data-lang]').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)))
+  applyChrome()
   const notice = new URLSearchParams(location.search).get('notice')
   if (notice) { toast(notice === 'share_expired' ? 'That shared link has expired. Showing the latest edition.' : 'That shared edition is not available to your access code.'); history.replaceState(null, '', '/' + location.hash) }
   await route(true)
@@ -167,6 +216,7 @@ async function render() {
   let ed = null
   try { ed = S.editionId ? await loadEdition(S.editionId) : null } catch (e) { view.innerHTML = `<div class="banner banner-err">${esc(e.message)}</div>` }
   renderEditionBar(ed)
+  if (S.lang === 'ms' && S.product === 'daily' && ed?.view && ed.meta.published_at && !S.tr[S.editionId]) loadTranslation(S.editionId)
   if (ed && lastOpened !== S.editionId) { lastOpened = S.editionId; track('open_edition') }
   track('view_tab', S.tab)
   const fn = { summary: renderSummary, report: renderReport, ask: renderAsk, trends: renderTrends, indicators: renderIndicators, archive: renderArchive, watchlist: renderWatchlist, admin: renderAdmin }[S.tab]
@@ -176,7 +226,7 @@ async function render() {
 
 function renderTabs() {
   $('#tabs').innerHTML = TABS.filter(([, , only]) => !only || only === S.product || (only === 'staff' && isStaff()))
-    .map(([id, label]) => `<button class="tab" role="tab" aria-selected="${S.tab === id}" data-tab="${id}">${label}</button>`).join('')
+    .map(([id, label]) => `<button class="tab" role="tab" aria-selected="${S.tab === id}" data-tab="${id}">${T(label)}</button>`).join('')
   $$('#tabs .tab').forEach((b) => b.addEventListener('click', () => go({ tab: b.dataset.tab })))
 }
 
@@ -184,7 +234,7 @@ function statusChips(m) {
   const out = []
   if (m.placeholder) out.push('<span class="chip chip-demo">Placeholder — awaiting GSC report</span>')
   else if (m.is_demo) out.push(`<span class="chip chip-demo">${m.type === 'weekly' ? 'Representative edition' : 'Demo content'}</span>`)
-  else out.push('<span class="chip chip-ok">Published</span>')
+  else out.push(`<span class="chip chip-ok">${T('Published')}</span>`)
   return out.join('')
 }
 
@@ -206,12 +256,13 @@ function renderEditionBar(ed) {
   }
   bar.innerHTML = `${nav}
     ${m ? `<div class="row">${statusChips(m)}</div>
-    <div class="ed-meta"><span>${m.type === 'daily' ? 'Combined news: <b>supplied by GSC</b> and <b>wider news</b>' : `Prepared by <b>${esc(m.owner)}</b>`}</span>
-      ${m.period_start ? `<span>Coverage <b>${esc(fmtShort(m.period_start))} – ${esc(fmtDate(m.period_end))}</b></span>` : ''}
-      ${m.published_at ? `<span class="hide-sm">Published <b>${esc(fmtTs(m.published_at))}</b></span>` : ''}</div>` : ''}
+    <div class="ed-meta"><span>${m.type === 'daily' ? T('Combined news: <b>supplied by GSC</b> and <b>wider news</b>') : `Prepared by <b>${esc(m.owner)}</b>`}</span>
+      ${m.period_start ? `<span>${T('Coverage')} <b>${esc(fmtShort(m.period_start))} – ${esc(fmtDate(m.period_end))}</b></span>` : ''}
+      ${m.published_at ? `<span class="hide-sm">${S.lang === 'ms' ? 'Diterbitkan' : 'Published'} <b>${esc(fmtTs(m.published_at))}</b></span>` : ''}</div>` : ''}
     <span class="spacer"></span>
-    ${m && m.type === 'daily' && can('daily_edit') ? `<button class="btn btn-sm btn-primary no-print" id="addNewsBtn">+ Add news</button>` : ''}
-    ${m && !m.placeholder ? `<div class="row no-print"><button class="btn btn-sm" id="shareBtn" data-pop>Share ▾</button><button class="btn btn-sm" id="exportBtn" data-pop>Export ▾</button></div>` : ''}`
+    ${m && m.type === 'daily' && can('daily_edit') ? `<button class="btn btn-sm btn-primary no-print" id="addNewsBtn">${T('+ Add news')}</button>` : ''}
+    ${m && !m.placeholder ? `<div class="row no-print">${m.type === 'daily' ? `<button class="btn btn-sm btn-listen" id="listenBtn" aria-label="Read this Brief to me">${T('🔊 Listen')}</button>` : ''}<button class="btn btn-sm" id="shareBtn" data-pop>${T('Share ▾')}</button><button class="btn btn-sm" id="exportBtn" data-pop>${T('Export ▾')}</button></div>` : ''}`
+  $('#listenBtn')?.addEventListener('click', () => startListen(m))
   $('#edPrev')?.addEventListener('click', () => go({ editionId: older.id }))
   $('#edNext')?.addEventListener('click', () => go({ editionId: newer.id }))
   $('#edSel')?.addEventListener('change', (e) => go({ editionId: e.target.value }))
@@ -281,14 +332,14 @@ function demoBanner(m) {
   return ''
 }
 function filterBar(opts = {}) {
-  const groups = [['all', 'All Groups']].concat(S.me.workspaces.includes('mmc') ? [['mmc', 'MMC Group']] : []).concat(S.me.workspaces.includes('albukhary') ? [['albukhary', 'Albukhary Group']] : [])
+  const groups = [['all', T('All Groups')]].concat(S.me.workspaces.includes('mmc') ? [['mmc', T('MMC Group')]] : []).concat(S.me.workspaces.includes('albukhary') ? [['albukhary', T('Albukhary Group')]] : [])
   const comps = Object.values(S.companies).filter((c) => S.group === 'all' || c.group === S.group)
   const opt = (g, label) => { const cs = comps.filter((c) => c.group === g); return cs.length ? `<optgroup label="${label}">${cs.map((c) => `<option value="${esc(c.id)}" ${S.company === c.id ? 'selected' : ''}>${esc(c.name)}${c.confirmed ? '' : ' (to confirm)'}</option>`).join('')}</optgroup>` : '' }
   return `<div class="filterbar no-print">
     ${groups.length > 2 ? `<div class="seg" role="group" aria-label="Group filter">${groups.map(([g, l]) => `<button type="button" data-g="${g}" aria-pressed="${S.group === g}">${g !== 'all' ? `<span class="dot dot-${g === 'mmc' ? 'mmc' : 'ab'}"></span>` : ''}${l}</button>`).join('')}</div>` : ''}
     <label class="sr-only" for="coSel">Company</label>
-    <select class="input" id="coSel"><option value="">All companies</option>${opt('mmc', 'MMC Group')}${opt('albukhary', 'Albukhary Group')}</select>
-    ${opts.modes ? `<span class="spacer"></span><div class="seg" role="group" aria-label="View mode">${[['cards', 'Cards'], ['table', 'Table'], ['wording', 'Wording']].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${S.mode === k}">${l}</button>`).join('')}</div>` : ''}
+    <select class="input" id="coSel"><option value="">${T('All companies')}</option>${opt('mmc', 'MMC Group')}${opt('albukhary', 'Albukhary Group')}</select>
+    ${opts.modes ? `<span class="spacer"></span><div class="seg" role="group" aria-label="View mode">${[['cards', T('Cards')], ['table', T('Table')], ['wording', T('Wording')]].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${S.mode === k}">${l}</button>`).join('')}</div>` : ''}
   </div>`
 }
 function wireFilterBar(root) {
@@ -298,8 +349,8 @@ function wireFilterBar(root) {
 }
 function linkOut(url, label = 'Original article') {
   const u = safeUrl(url)
-  if (!u) return `<span class="muted">Link not supplied</span>`
-  return `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>${isLicensed(u) ? ' <span class="chip chip-grey" title="Licensed media service: a subscription may be needed and links can expire">Isentia · licensed</span>' : ''}`
+  if (!u) return `<span class="muted">${T('Link not supplied')}</span>`
+  return `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(T(label))} ↗</a>${isLicensed(u) ? ' <span class="chip chip-grey" title="Licensed media service: a subscription may be needed and links can expire">Isentia · licensed</span>' : ''}`
 }
 function companyChips(ids, label) {
   if (!ids?.length) return label ? `<span class="chip chip-grey">${esc(label)}</span>` : '<span class="chip chip-grey">Company not tagged</span>'
@@ -327,7 +378,7 @@ function hlVisible(h) {
 function rowVisible(r, table) {
   const ws = table === 'mmc_table' ? 'mmc' : 'albukhary'
   if (S.group !== 'all' && ws !== S.group) return false
-  if (S.company) { const set = companyAndChildren(S.company); if (!set.has(r.company_id)) return false }
+  if (S.company) { const set = companyAndChildren(S.company); if (!(r.company_ids || [r.company_id]).some((c) => set.has(c))) return false }
   return true
 }
 function sortedHighlights(v) {
@@ -339,23 +390,24 @@ function storyCard(h, v, opts = {}) {
   const u = safeUrl(h.url)
   return `<article class="story ${ab ? 'ab' : ''}" id="hl-${esc(h.id)}">
     <div class="story-top">${companyChips(h.company_ids, h.source_company_label)}${h.lang && h.lang !== 'en' ? `<span class="lang" title="Original-language headline preserved">${LANG[h.lang] || esc(h.lang)}</span>` : ''}${opts.groupChip ? `<span class="chip chip-grey">${esc(GROUP_LABEL[h.group])}</span>` : ''}</div>
-    <h3>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(h.headline)}</a>` : esc(h.headline)}</h3>
-    ${h.brief ? `<p><span class="lbl">Brief</span> ${esc(h.brief)}</p>` : ''}
-    ${!h.insight ? '' : opts.compact ? `<details class="related"><summary>Insight</summary><div class="insight">${esc(h.insight)}</div></details>` : `<div class="insight"><span class="lbl">Insight</span> ${esc(h.insight)}</div>`}
-    <div class="story-meta">${h.publisher ? `<span>${esc(h.publisher)}</span>` : ''}${h.article_date ? `<span>${esc(fmtDate(h.article_date))}</span>` : ''}${safeUrl(h.url) ? linkOut(h.url) : ''}${h.source_attachment ? `<a href="/api/attachments/${esc(h.source_attachment)}" target="_blank" rel="noopener">Article file ↗</a>` : ''}</div>
-    ${rel.length ? `<details class="related"><summary>Related previous coverage (${rel.length})</summary><ul>${rel.map((r) => `<li><a href="#/daily/${esc(r.edition_id)}/report">${esc(fmtShort(r.edition_date))} edition</a> — ${esc(r.headline)}${r.media ? ` <span class="muted">(${esc(r.media)})</span>` : ''}</li>`).join('')}</ul></details>` : ''}
+    <h3>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(hx(h, 'headline'))}</a>` : esc(hx(h, 'headline'))}</h3>
+    ${hx(h, 'headline') !== h.headline ? `<p class="tiny muted orig-h">${T('Original headline:')} ${esc(h.headline)}</p>` : ''}
+    ${h.brief ? `<p><span class="lbl">${T('Brief')}</span> ${esc(hx(h, 'brief'))}</p>` : ''}
+    ${!h.insight ? '' : opts.compact ? `<details class="related"><summary>${T('Insight')}</summary><div class="insight">${esc(hx(h, 'insight'))}</div></details>` : `<div class="insight"><span class="lbl">${T('Insight')}</span> ${esc(hx(h, 'insight'))}</div>`}
+    <div class="story-meta">${h.publisher ? `<span>${esc(h.publisher)}</span>` : ''}${h.article_date ? `<span>${esc(fmtDate(h.article_date))}</span>` : ''}${safeUrl(h.url) ? linkOut(h.url) : ''}${h.source_attachment ? `<a href="/api/attachments/${esc(h.source_attachment)}" target="_blank" rel="noopener">${T('Article file ↗')}</a>` : ''}</div>
+    ${rel.length ? `<details class="related"><summary>${T('Related previous coverage')} (${rel.length})</summary><ul>${rel.map((r) => `<li><a href="#/daily/${esc(r.edition_id)}/report">${esc(fmtShort(r.edition_date))} edition</a> — ${esc(r.headline)}${r.media ? ` <span class="muted">(${esc(r.media)})</span>` : ''}</li>`).join('')}</ul></details>` : ''}
   </article>`
 }
 function changesPanel(v) {
   const c = v.changes
-  if (!c.previous) return `<p class="muted small">No earlier edition is available to compare with.</p>`
+  if (!c.previous) return `<p class="muted small">${T('No earlier edition is available to compare with.')}</p>`
   const vis = (x) => (S.company ? companyAndChildren(S.company).has(x.company_id) : S.group === 'all' || wsOfCompany(x.company_id) === S.group || (!x.company_id && S.group === 'mmc'))
   const rows = [
-    ...c.new.filter(vis).map((x) => `<div class="change-row"><span class="badge badge-new">NEW</span><span>${esc(x.headline)} <span class="muted small">· ${esc(x.company_id ? companyName(x.company_id) : 'untagged')}${x.records > 1 ? ` · ${x.records} sources` : ''}</span></span></div>`),
-    ...c.continuing.filter(vis).map((x) => `<div class="change-row"><span class="badge badge-cont">CONTINUING</span><span>${esc(x.headline)} <span class="muted small">· ${esc(x.company_id ? companyName(x.company_id) : 'untagged')} · ${x.records} source${x.records > 1 ? 's' : ''} today, ${x.previous_records} previously</span></span></div>`),
+    ...c.new.filter(vis).map((x) => `<div class="change-row"><span class="badge badge-new">${T('NEW')}</span><span>${esc(x.headline)} <span class="muted small">· ${esc(x.company_id ? companyName(x.company_id) : T('untagged'))}${x.records > 1 ? ` · ${x.records} sources` : ''}</span></span></div>`),
+    ...c.continuing.filter(vis).map((x) => `<div class="change-row"><span class="badge badge-cont">${T('CONTINUING')}</span><span>${esc(x.headline)} <span class="muted small">· ${esc(x.company_id ? companyName(x.company_id) : T('untagged'))} · ${x.records} source${x.records > 1 ? 's' : ''} today, ${x.previous_records} previously</span></span></div>`),
   ]
   const gone = c.not_repeated.filter(vis)
-  return `<p class="small muted" style="margin:0 0 .4rem">Compared with the <a href="#/daily/${esc(c.previous.id)}/summary">${esc(fmtDate(c.previous.edition_date, { dow: true }))}</a> edition. Coverage counts are media volume, not a measure of business performance.</p>
+  return `<p class="small muted" style="margin:0 0 .4rem">${S.lang === 'ms' ? `Berbanding edisi <a href="#/daily/${esc(c.previous.id)}/summary">${esc(fmtDate(c.previous.edition_date, { dow: true }))}</a>. Bilangan liputan ialah jumlah media, bukan ukuran prestasi perniagaan.` : `Compared with the <a href="#/daily/${esc(c.previous.id)}/summary">${esc(fmtDate(c.previous.edition_date, { dow: true }))}</a> edition. Coverage counts are media volume, not a measure of business performance.`}</p>
     ${rows.join('') || '<p class="muted small">No stories in this filter.</p>'}
     ${gone.length ? `<details class="related"><summary>${gone.length} earlier ${gone.length === 1 ? 'story' : 'stories'} not repeated today</summary><ul>${gone.map((g) => `<li>${esc(g.headline)}</li>`).join('')}</ul></details>` : ''}`
 }
@@ -366,11 +418,11 @@ function dailyKpis(v) {
   const supplied = d.tables_supplied !== false
   const wnI = digestItems(d), wnMmc = wnI.filter((it) => wnGroup(it) === 'mmc').length, wnAb = wnI.filter((it) => ['drb_hicom', 'tradewinds', 'albukhary'].includes(wnGroup(it))).length
   return `<div class="kpis">
-    <div class="kpi"><div class="v">${hs.length}</div><div class="l">GSC key highlights</div><div class="s">in current filter</div></div>
-    <div class="kpi"><div class="v"><span class="dot dot-mmc"></span> ${mmc + wnMmc}</div><div class="l">MMC Group stories</div><div class="s">${mmc} GSC · ${wnMmc} wider news</div></div>
-    <div class="kpi"><div class="v"><span class="dot dot-ab"></span> ${hs.length - mmc + wnAb}</div><div class="l">Albukhary Group stories</div><div class="s">${hs.length - mmc} GSC · ${wnAb} wider news</div></div>
-    ${supplied ? `<div class="kpi"><div class="v">${st.source_records}</div><div class="l">Media records</div><div class="s">${st.unique_stories} unique stories</div></div>` : d.digest?.items?.length ? `<div class="kpi"><div class="v">${digestItems(d).length}</div><div class="l">Wider news</div><div class="s">sorted into the sections below</div></div>` : ''}
-    <div class="kpi"><div class="v">${v.changes.previous ? st.new_stories : '—'}</div><div class="l">New stories</div><div class="s">${v.changes.previous ? `${st.continuing_stories} continuing` : 'no earlier edition'}</div></div>
+    <div class="kpi"><div class="v">${hs.length}</div><div class="l">${T('GSC key highlights')}</div><div class="s">${T('in current filter')}</div></div>
+    <div class="kpi"><div class="v"><span class="dot dot-mmc"></span> ${mmc + wnMmc}</div><div class="l">${T('MMC Group stories')}</div><div class="s">${mmc} GSC · ${wnMmc} ${T('wider news')}</div></div>
+    <div class="kpi"><div class="v"><span class="dot dot-ab"></span> ${hs.length - mmc + wnAb}</div><div class="l">${T('Albukhary Group stories')}</div><div class="s">${hs.length - mmc} GSC · ${wnAb} ${T('wider news')}</div></div>
+    ${supplied ? `<div class="kpi"><div class="v">${st.source_records}</div><div class="l">${T('Media records')}</div><div class="s">${st.unique_stories} ${T('unique stories')}</div></div>` : d.digest?.items?.length ? `<div class="kpi"><div class="v">${digestItems(d).length}</div><div class="l">${T('Wider news')}</div><div class="s">${T('sorted into the sections below')}</div></div>` : ''}
+    <div class="kpi"><div class="v">${v.changes.previous ? st.new_stories : '—'}</div><div class="l">${T('New stories')}</div><div class="s">${v.changes.previous ? `${st.continuing_stories} ${T('continuing')}` : T('no earlier edition')}</div></div>
   </div>`
 }
 
@@ -380,21 +432,21 @@ function renderDailySummary(view, ed) {
   const wn = digestItems(v.data)
   const groups = SECTION_ORDER.map((g) => [g, hs.filter((h) => h.group === g), []]).filter(([, l]) => l.length)
   view.innerHTML = `${demoBanner(m)}
-    <div class="hero"><div><div class="eyebrow">Daily Brief · MMC Group Media Monitoring</div><h1>${esc(fmtDate(m.edition_date, { dow: true }))}</h1>
-      <p>Combined news for MMC Group and the Albukhary Group: news supplied by GSC and wider news.</p></div></div>
+    <div class="hero"><div><div class="eyebrow">${T('Daily Brief · MMC Group Media Monitoring')}</div><h1>${esc(fmtDate(m.edition_date, { dow: true }))}</h1>
+      <p>${T('Combined news for MMC Group and the Albukhary Group: news supplied by GSC and wider news.')}</p>${trNote()}</div></div>
     ${filterBar()}
     <div style="margin-top:1rem">${dailyKpis(v)}</div>
     <div class="grid g-side" style="margin-top:1rem">
-      <section class="panel panel-navy"><h2>Daily Executive Highlights</h2>
-        ${hs.length ? `<ol class="hl-list">${hs.map((h, i) => `<li><span class="idx">${i + 1}</span><span><button class="linkish" data-jump="hl-${esc(h.id)}">${esc(h.headline)}</button><br><span class="small muted">${esc(h.company_ids.map(companyName).join(', ') || h.source_company_label || 'Company not tagged')} · ${esc(GROUP_LABEL[h.group].replace(/^[A-C]\. /, ''))}</span></span></li>`).join('')}</ol>` : '<p class="muted">No highlights in this filter.</p>'}
+      <section class="panel panel-navy"><h2>${T('Daily Executive Highlights')}</h2>
+        ${hs.length ? `<ol class="hl-list">${hs.map((h, i) => `<li><span class="idx">${i + 1}</span><span><button class="linkish" data-jump="hl-${esc(h.id)}">${esc(hx(h, 'headline'))}</button><br><span class="small muted">${esc(h.company_ids.map(companyName).join(', ') || h.source_company_label || T('Company not tagged'))} · ${esc(GROUP_LABEL[h.group].replace(/^[A-D]\. /, ''))}</span></span></li>`).join('')}</ol>` : `<p class="muted">${T('No highlights in this filter.')}</p>`}
       </section>
-      <section class="panel"><h2>What has changed since the previous edition</h2>${changesPanel(v)}</section>
+      <section class="panel"><h2>${T('What has changed since the previous edition')}</h2>${changesPanel(v)}</section>
     </div>
-    ${groups.map(([g, list, w]) => `<div class="section-title"><h2>${esc(GROUP_LABEL[g])}</h2><span class="chip ${g === 'mmc' ? 'chip-mmc' : g === 'other' || g === 'market' ? 'chip-grey' : 'chip-ab'}">${plural(list.length + w.length, 'story', 'stories')}</span><span class="line"></span></div>
+    ${groups.map(([g, list, w]) => `<div class="section-title"><h2>${esc(GROUP_LABEL[g])}</h2><span class="chip ${g === 'mmc' ? 'chip-mmc' : g === 'other' || g === 'market' ? 'chip-grey' : 'chip-ab'}">${S.lang === 'ms' ? `${list.length + w.length} berita` : plural(list.length + w.length, 'story', 'stories')}</span><span class="line"></span></div>
       ${list.length ? `<div class="stories">${list.map((h) => storyCard(h, v, { compact: true })).join('')}</div>` : ''}
 `).join('')}
-    ${wn.length ? `<div class="section-title" id="sec-wn"><h2>Wider News</h2><span class="chip chip-wn">${plural(wn.length, 'item')}</span><span class="line"></span></div>${wnSection(v.data, { compact: true })}` : ''}
-    ${v.data.takeaways?.length && S.group === 'all' && !S.company ? `<section class="panel" style="margin-top:1.2rem"><h2>Overall Key Takeaways <span class="chip chip-grey">as supplied by GSC</span></h2><ul class="takeaways">${v.data.takeaways.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}
+    ${wn.length ? `<div class="section-title" id="sec-wn"><h2>${T('Wider News')}</h2><span class="chip chip-wn">${S.lang === 'ms' ? `${wn.length} berita` : plural(wn.length, 'item')}</span><span class="line"></span></div>${wnSection(v.data, { compact: true })}` : ''}
+    ${v.data.takeaways?.length && S.group === 'all' && !S.company ? `<section class="panel" style="margin-top:1.2rem"><h2>${T('Overall Key Takeaways')} <span class="chip chip-grey">${T('as supplied by GSC')}</span></h2><ul class="takeaways">${v.data.takeaways.map((tk, i) => `<li>${esc(tkx(tk, i))}</li>`).join('')}</ul></section>` : ''}
 `
   wireFilterBar(view)
   $$('[data-jump]', view).forEach((b) => b.addEventListener('click', () => scrollToAnchor(b.dataset.jump)))
@@ -404,14 +456,14 @@ function renderDailySummary(view, ed) {
 
 function mediaTable(rows, clusters, tableKey) {
   const vis = rows.filter((r) => rowVisible(r, tableKey))
-  if (!vis.length) return '<div class="empty">No records in this filter.</div>'
+  if (!vis.length) return `<div class="empty">${T('No records in this filter.')}</div>`
   const byCluster = clusters.filter((c) => c.records.some((r) => vis.includes(r)))
-  return `<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Headline</th><th>Company</th><th>Media title</th></tr></thead><tbody>
+  return `<div class="table-wrap"><table class="data"><thead><tr><th>${T('Date')}</th><th>${T('Headline')}</th><th>${T('Company')}</th><th>${T('Media title')}</th></tr></thead><tbody>
     ${byCluster.map((c) => c.records.filter((r) => vis.includes(r)).map((r, i) => `<tr id="row-${esc(r.id)}" ${i === 0 && c.records.length > 1 ? 'class="cluster-head"' : ''}>
       <td class="nowrap">${esc(fmtShort(r.date))}</td>
       <td>${safeUrl(r.url) ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.headline)}</a>` : esc(r.headline)} ${r.lang && r.lang !== 'en' ? `<span class="lang">${LANG[r.lang] || esc(r.lang)}</span>` : ''}
-        ${i === 0 && c.records.length > 1 ? `<br><span class="chip chip-grey" title="Repeated coverage of one story, grouped; every source record is kept">${c.records.length} sources · related coverage</span>` : ''}${i > 0 ? '<span class="tiny muted"> ↳ same story</span>' : ''}</td>
-      <td>${r.company_id ? esc(companyName(r.company_id)) : `${esc(r.company_label)} <span class="chip chip-demo" title="Label not mapped to the taxonomy; kept as supplied">unmapped</span>`}</td>
+        ${i === 0 && c.records.length > 1 ? `<br><span class="chip chip-grey" title="Repeated coverage of one story, grouped; every source record is kept">${c.records.length} ${T('sources · related coverage')}</span>` : ''}${i > 0 ? `<span class="tiny muted"> ↳ ${T('same story')}</span>` : ''}</td>
+      <td>${r.company_id ? esc((r.company_ids || [r.company_id]).map(companyName).join(', ')) : `${esc(r.company_label)} <span class="chip chip-demo" title="Label not mapped to the taxonomy; kept as supplied">unmapped</span>`}</td>
       <td>${esc(r.media)}</td></tr>`).join('')).join('')}
   </tbody></table></div>`
 }
@@ -424,8 +476,8 @@ function renderDailyReport(view, ed) {
   const wnBy = (g) => wnAll.filter((it) => wnGroup(it) === g)
   const supplied = d.tables_supplied !== false
   const hlBlock = (list) => {
-    if (!list.length) return '<div class="empty">No highlights in this section for the current filter.</div>'
-    if (S.mode === 'table') return `<div class="table-wrap"><table class="data"><thead><tr><th>Headline</th><th>Company</th><th>Brief</th><th>Insight</th><th>Source</th></tr></thead><tbody>${list.map((h) => `<tr id="hl-${esc(h.id)}"><td><b>${esc(h.headline)}</b></td><td>${esc(h.company_ids.map(companyName).join(', ') || h.source_company_label)}</td><td>${esc(h.brief)}</td><td>${esc(h.insight)}</td><td class="nowrap">${linkOut(h.url, 'Article')}</td></tr>`).join('')}</tbody></table></div>`
+    if (!list.length) return `<div class="empty">${T('No highlights in this section for the current filter.')}</div>`
+    if (S.mode === 'table') return `<div class="table-wrap"><table class="data"><thead><tr><th>${T('Headline')}</th><th>${T('Company')}</th><th>${T('Brief')}</th><th>${T('Insight')}</th><th>${T('Source')}</th></tr></thead><tbody>${list.map((h) => `<tr id="hl-${esc(h.id)}"><td><b>${esc(hx(h, 'headline'))}</b></td><td>${esc(h.company_ids.map(companyName).join(', ') || h.source_company_label)}</td><td>${esc(hx(h, 'brief'))}</td><td>${esc(hx(h, 'insight'))}</td><td class="nowrap">${linkOut(h.url, 'Article')}</td></tr>`).join('')}</tbody></table></div>`
     if (S.mode === 'wording') return `<div class="wording">${list.map((h, i) => `<div id="hl-${esc(h.id)}"><h3>${i + 1}. ${safeUrl(h.url) ? `<a href="${esc(h.url)}" target="_blank" rel="noopener noreferrer">${esc(h.headline)}</a>` : esc(h.headline)}</h3><p><b>Brief:</b> ${esc(h.brief)}</p><p><b>Insight:</b> ${esc(h.insight)}</p></div>`).join('')}</div>`
     return `<div class="stories">${list.map((h) => storyCard(h, v)).join('')}</div>`
   }
@@ -435,21 +487,21 @@ function renderDailyReport(view, ed) {
   let n = 0
   view.innerHTML = `${demoBanner(m)}
     <div class="print-head"><img src="/static/mmc-logo.png" alt="MMC" style="height:34px"><h1>MMC Group Daily Brief — ${esc(fmtDate(m.edition_date, { dow: true }))}</h1><p>Confidential — authorised recipients only.</p></div>
-    ${filterBar({ modes: true })}
-    ${sectionTitle(++n, 'Daily Executive Highlights')}
-    <section class="panel"><ol class="hl-list">${hs.map((h, i) => `<li><span class="idx">${i + 1}</span><button class="linkish" data-jump="hl-${esc(h.id)}">${esc(h.headline)}</button></li>`).join('') || '<li class="muted">No highlights in this filter.</li>'}</ol></section>
-    ${sectionTitle(++n, 'What Has Changed Since the Previous Edition')}
+    ${trNote()}${filterBar({ modes: true })}
+    ${sectionTitle(++n, T('Daily Executive Highlights'))}
+    <section class="panel"><ol class="hl-list">${hs.map((h, i) => `<li><span class="idx">${i + 1}</span><button class="linkish" data-jump="hl-${esc(h.id)}">${esc(hx(h, 'headline'))}</button></li>`).join('') || `<li class="muted">${T('No highlights in this filter.')}</li>`}</ol></section>
+    ${sectionTitle(++n, T('What Has Changed Since the Previous Edition'))}
     <section class="panel">${changesPanel(v)}</section>
-    ${showMMC && (by('mmc').length || staffView) ? sectionTitle(++n, 'Key Highlights — MMC Group') + hlBlock(by('mmc')) : ''}
-    ${by('other').length ? sectionTitle('•', 'Other Key Highlights') + hlBlock(by('other')) : ''}
-    ${showMMC && (supplied || staffView) ? sectionTitle(++n, 'MMC Group Company Media Coverage') + (supplied ? mediaTable(d.mmc_table, v.clusters.mmc, 'mmc_table') : notSupplied) : ''}
-    ${showAB && (by('drb_hicom').length || staffView) ? sectionTitle(++n, 'Key Highlights — DRB-HICOM Group') + hlBlock(by('drb_hicom')) : ''}
-    ${showAB && (by('tradewinds').length || staffView) ? sectionTitle(++n, 'Key Highlights — Tradewinds Group') + hlBlock(by('tradewinds')) : ''}
-    ${showAB && (supplied || staffView) ? sectionTitle(++n, 'Other Albukhary Group Media Coverage') + (supplied ? mediaTable(d.others_table, v.clusters.others, 'others_table') : notSupplied) : ''}
-    ${supplied || staffView ? sectionTitle(++n, 'Front-Page Business News Highlights') : ''}
-    ${!supplied ? (staffView ? notSupplied : '') : d.front_page.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Headline</th><th>Media title</th><th>Attachment</th></tr></thead><tbody>${d.front_page.map((f) => `<tr id="fp-${esc(f.id)}"><td class="nowrap">${esc(fmtShort(f.date))}</td><td>${esc(f.headline)} ${f.lang && f.lang !== 'en' ? `<span class="lang">${LANG[f.lang] || esc(f.lang)}</span>` : ''}</td><td>${esc(f.media)}</td><td>${f.attachment ? `<a href="/api/attachments/${esc(f.attachment)}" target="_blank" rel="noopener">View</a>` : '<span class="muted">Not supplied</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No front-page records.</div>'}
-    ${wnAll.length || (d.digest?.watch?.length && S.group === 'all' && !S.company) ? `<div id="sec-wn">${sectionTitle(++n, 'Wider News', `<span class="chip chip-wn">${plural(wnAll.length, 'item')}</span>`)}${wnSection(d, { full: true })}${d.digest?.watch?.length && S.group === 'all' && !S.company ? `<section class="panel" style="margin-top:.8rem"><h3 style="margin-top:0">Signals and watch items</h3><ol class="takeaways">${d.digest.watch.map((w) => `<li>${esc(w)}</li>`).join('')}</ol></section>` : ''}</div>` : ''}
-    ${d.takeaways?.length ? sectionTitle('•', 'Overall Key Takeaways', '<span class="chip chip-grey">as supplied by GSC</span>') + `<section class="panel"><ul class="takeaways">${d.takeaways.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}`
+    ${showMMC && (by('mmc').length || staffView) ? sectionTitle(++n, T('Key Highlights — MMC Group')) + hlBlock(by('mmc')) : ''}
+    ${by('other').length ? sectionTitle('•', T('Other Key Highlights')) + hlBlock(by('other')) : ''}
+    ${showMMC && (supplied || staffView) ? sectionTitle(++n, T('MMC Group Company Media Coverage')) + (supplied ? mediaTable(d.mmc_table, v.clusters.mmc, 'mmc_table') : notSupplied) : ''}
+    ${showAB && (by('drb_hicom').length || staffView) ? sectionTitle(++n, T('Key Highlights — DRB-HICOM Group')) + hlBlock(by('drb_hicom')) : ''}
+    ${showAB && (by('tradewinds').length || staffView) ? sectionTitle(++n, T('Key Highlights — Tradewinds Group')) + hlBlock(by('tradewinds')) : ''}
+    ${showAB && (supplied || staffView) ? sectionTitle(++n, T('Other Albukhary Group Media Coverage')) + (supplied ? mediaTable(d.others_table, v.clusters.others, 'others_table') : notSupplied) : ''}
+    ${supplied || staffView ? sectionTitle(++n, T('Front-Page Business News Highlights')) : ''}
+    ${!supplied ? (staffView ? notSupplied : '') : d.front_page.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>${T('Date')}</th><th>${T('Headline')}</th><th>${T('Media title')}</th><th>${T('Attachment')}</th></tr></thead><tbody>${d.front_page.map((f) => `<tr id="fp-${esc(f.id)}"><td class="nowrap">${esc(fmtShort(f.date))}</td><td>${esc(f.headline)} ${f.lang && f.lang !== 'en' ? `<span class="lang">${LANG[f.lang] || esc(f.lang)}</span>` : ''}</td><td>${esc(f.media)}</td><td>${f.attachment ? `<a href="/api/attachments/${esc(f.attachment)}" target="_blank" rel="noopener">${T('View')}</a>` : `<span class="muted">${T('Not supplied')}</span>`}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${T('No front-page records.')}</div>`}
+    ${wnAll.length || (d.digest?.watch?.length && S.group === 'all' && !S.company) ? `<div id="sec-wn">${sectionTitle(++n, T('Wider News'), `<span class="chip chip-wn">${S.lang === 'ms' ? `${wnAll.length} berita` : plural(wnAll.length, 'item')}</span>`)}${wnSection(d, { full: true })}${d.digest?.watch?.length && S.group === 'all' && !S.company ? `<section class="panel" style="margin-top:.8rem"><h3 style="margin-top:0">${T('Signals and watch items')}</h3><ol class="takeaways">${d.digest.watch.map((w) => `<li>${esc(w)}</li>`).join('')}</ol></section>` : ''}</div>` : ''}
+    ${d.takeaways?.length ? sectionTitle('•', T('Overall Key Takeaways'), `<span class="chip chip-grey">${T('as supplied by GSC')}</span>`) + `<section class="panel"><ul class="takeaways">${d.takeaways.map((tk, i) => `<li>${esc(tkx(tk, i))}</li>`).join('')}</ul></section>` : ''}`
   wireFilterBar(view)
   $$('[data-jump]', view).forEach((b) => b.addEventListener('click', () => scrollToAnchor(b.dataset.jump)))
   wireWn(view, () => renderDailyReport(view, ed))
@@ -457,7 +509,7 @@ function renderDailyReport(view, ed) {
 
 
 // ------------------------------------------------------------ wider news
-const WN_NOTE = 'Check the original source before relying on any item.'
+const WN_NOTE_EN = 'Check the original source before relying on any item.'
 function digestRank(it) {
   const gs = it.company_ids.map(wsOfCompany)
   return gs.includes('mmc') ? 0 : gs.includes('albukhary') ? 1 : 2
@@ -509,29 +561,29 @@ function wnSection(d, opts = {}) {
   if (!all.length && !(opts.full && d.digest?.watch?.length)) return ''
   const by = Object.fromEntries(WN_INDUSTRIES.map(([k]) => [k, wnSorted(all.filter((it) => wnIndustry(it) === k))]))
   const sel = S.wnInd && by[S.wnInd]?.length ? S.wnInd : 'all'
-  const chips = `<div class="ind-chips" role="group" aria-label="Filter wider news by industry"><button type="button" data-wnind="all" aria-pressed="${sel === 'all'}">All <b>${all.length}</b></button>${WN_INDUSTRIES.filter(([k]) => by[k].length).map(([k, l]) => `<button type="button" data-wnind="${k}" aria-pressed="${sel === k}">${esc(l)} <b>${by[k].length}</b></button>`).join('')}</div>`
-  const blocks = WN_INDUSTRIES.filter(([k]) => by[k].length && (sel === 'all' || sel === k)).map(([k, l]) => `<div class="ind-block" id="wnind-${k}"><h3 class="ind-h">${esc(l)} <span>${by[k].length}</span></h3>${opts.compact ? wnList(by[k]) : S.mode === 'table' ? wnTable(by[k]) : `<div class="stories">${by[k].map(digestCard).join('')}</div>`}</div>`).join('')
-  return `${chips}${blocks}<p class="tiny muted" style="margin-top:.5rem">${esc(WN_NOTE)}</p>`
+  const chips = `<div class="ind-chips" role="group" aria-label="Filter wider news by industry"><button type="button" data-wnind="all" aria-pressed="${sel === 'all'}">${T('All')} <b>${all.length}</b></button>${WN_INDUSTRIES.filter(([k]) => by[k].length).map(([k, l]) => `<button type="button" data-wnind="${k}" aria-pressed="${sel === k}">${esc(T(l))} <b>${by[k].length}</b></button>`).join('')}</div>`
+  const blocks = WN_INDUSTRIES.filter(([k]) => by[k].length && (sel === 'all' || sel === k)).map(([k, l]) => `<div class="ind-block" id="wnind-${k}"><h3 class="ind-h">${esc(T(l))} <span>${by[k].length}</span></h3>${opts.compact ? wnList(by[k]) : S.mode === 'table' ? wnTable(by[k]) : `<div class="stories">${by[k].map(digestCard).join('')}</div>`}</div>`).join('')
+  return `${chips}${blocks}<p class="tiny muted" style="margin-top:.5rem">${esc(T(WN_NOTE_EN))}</p>`
 }
 function wnTable(items) {
-  return `<div class="table-wrap"><table class="data"><thead><tr><th>Headline</th><th>Relevant to</th><th>What happened</th><th>Impact</th><th>Source</th></tr></thead><tbody>${items.map((it) => `<tr id="wn-${esc(it.id)}"><td><b>${esc(it.headline)}</b></td><td class="small">${esc(it.company_ids.map(companyName).join(', ') || '—')}</td><td class="small">${esc(it.what)}</td><td class="small">${esc(it.impact)}</td><td class="small">${esc(it.source)}${it.source_date ? ' · ' + esc(fmtShort(it.source_date)) : ''}</td></tr>`).join('')}</tbody></table></div>`
+  return `<div class="table-wrap"><table class="data"><thead><tr><th>${T('Headline')}</th><th>${T('Relevant to')}</th><th>${T('What happened')}</th><th>${T('Impact')}</th><th>${T('Source')}</th></tr></thead><tbody>${items.map((it) => `<tr id="wn-${esc(it.id)}"><td><b>${esc(wx(it, 'headline'))}</b></td><td class="small">${esc(it.company_ids.map(companyName).join(', ') || '—')}</td><td class="small">${esc(wx(it, 'what'))}</td><td class="small">${esc(wx(it, 'impact'))}</td><td class="small">${esc(it.source)}${it.source_date ? ' · ' + esc(fmtShort(it.source_date)) : ''}</td></tr>`).join('')}</tbody></table></div>`
 }
 function wireWn(view, rerender) {
   $$('[data-wnind]', view).forEach((b) => b.addEventListener('click', () => { S.wnInd = b.dataset.wnind; const y = scrollY; rerender(); scrollTo(0, y) }))
 }
 function wnList(items, limit) {
   const shown = limit ? items.slice(0, limit) : items
-  return `<div class="panel brief-list">${shown.map((it) => `<details class="bl-item" id="wn-${esc(it.id)}"><summary><span class="bl-h">${esc(it.headline)}</span><span class="bl-m">${it.company_ids.length ? `<span class="dot ${digestRank(it) === 0 ? 'dot-mmc' : 'dot-ab'}"></span> ` : ''}${esc(it.company_ids.map(companyName).slice(0, 2).join(' · ') || 'Market & policy')}${it.source ? ' · ' + esc(it.source) : ''}</span></summary>
-    ${it.what ? `<p><span class="lbl">What happened</span> ${esc(it.what)}</p>` : ''}${it.impact ? `<div class="insight wn"><span class="lbl">Impact</span> ${esc(it.impact)}</div>` : ''}</details>`).join('')}</div>`
+  return `<div class="panel brief-list">${shown.map((it) => `<details class="bl-item" id="wn-${esc(it.id)}"><summary><span class="bl-h">${esc(wx(it, 'headline'))}</span><span class="bl-m">${it.company_ids.length ? `<span class="dot ${digestRank(it) === 0 ? 'dot-mmc' : 'dot-ab'}"></span> ` : ''}${esc(it.company_ids.map(companyName).slice(0, 2).join(' · ') || T('Market & policy'))}${it.source ? ' · ' + esc(it.source) : ''}</span></summary>
+    ${it.what ? `<p><span class="lbl">${T('What happened')}</span> ${esc(wx(it, 'what'))}</p>` : ''}${it.impact ? `<div class="insight wn"><span class="lbl">${T('Impact')}</span> ${esc(wx(it, 'impact'))}</div>` : ''}</details>`).join('')}</div>`
 }
 function digestCard(it) {
   const r = digestRank(it)
   return `<article class="story wn ${r === 1 ? 'ab' : r === 2 ? 'neutral' : ''}" id="wn-${esc(it.id)}">
-    <div class="story-top"><span class="chip chip-wn">Wider news</span>${it.company_ids.length ? `<span class="tiny muted">Relevant to:</span> ${companyChips(it.company_ids)}` : ''}${it.pillars.map((p) => `<span class="chip chip-grey">${esc(p)}</span>`).join('')}</div>
-    <h3>${esc(it.headline)}</h3>
-    ${it.what ? `<p><span class="lbl">What happened</span> ${esc(it.what)}</p>` : ''}
-    ${it.impact ? `<div class="insight wn"><span class="lbl">Impact</span> ${esc(it.impact)}</div>` : ''}
-    <div class="story-meta">${it.source ? `<span>Source: ${esc(it.source)}</span>` : ''}${it.source_date ? `<span>${esc(fmtDate(it.source_date))}</span>` : ''}</div>
+    <div class="story-top"><span class="chip chip-wn">${T('Wider news')}</span>${it.company_ids.length ? `<span class="tiny muted">${T('Relevant to:')}</span> ${companyChips(it.company_ids)}` : ''}${it.pillars.map((p) => `<span class="chip chip-grey">${esc(T(p))}</span>`).join('')}</div>
+    <h3>${esc(wx(it, 'headline'))}</h3>
+    ${it.what ? `<p><span class="lbl">${T('What happened')}</span> ${esc(wx(it, 'what'))}</p>` : ''}
+    ${it.impact ? `<div class="insight wn"><span class="lbl">${T('Impact')}</span> ${esc(wx(it, 'impact'))}</div>` : ''}
+    <div class="story-meta">${it.source ? `<span>${T('Source:')} ${esc(it.source)}</span>` : ''}${it.source_date ? `<span>${esc(fmtDate(it.source_date))}</span>` : ''}</div>
   </article>`
 }
 
@@ -575,7 +627,7 @@ function renderWeeklySummary(view, ed) {
       <div class="grid" style="align-content:start">
         <section class="panel"><h2>What changed since last week</h2>
           ${v.changes.previous ? `<p class="small muted" style="margin:0 0 .4rem">Compared with <a href="#/weekly/${esc(v.changes.previous.id)}/summary">week ${+v.changes.previous.id.split('-')[2]}</a>.</p>
-            ${v.changes.new_items.filter((x) => S.group === 'all' || !/^(MMC|Albukhary)/.test(x.section) || (S.group === 'mmc') === /^MMC/.test(x.section)).slice(0, 8).map((x) => `<div class="change-row"><span class="badge badge-new">NEW</span><span><button class="linkish" style="all:unset;cursor:pointer" data-item="${esc(x.id)}">${esc(x.headline)}</button> <span class="muted small">· ${esc(x.section)}</span></span></div>`).join('')}
+            ${v.changes.new_items.filter((x) => S.group === 'all' || !/^(MMC|Albukhary)/.test(x.section) || (S.group === 'mmc') === /^MMC/.test(x.section)).slice(0, 8).map((x) => `<div class="change-row"><span class="badge badge-new">${T('NEW')}</span><span><button class="linkish" style="all:unset;cursor:pointer" data-item="${esc(x.id)}">${esc(x.headline)}</button> <span class="muted small">· ${esc(x.section)}</span></span></div>`).join('')}
             ${v.changes.watch_new.length ? `<h3>New on the watchlist</h3>${v.changes.watch_new.slice(0, 4).map((w) => `<div class="change-row"><span class="badge badge-cont">WATCH</span><span class="small">${esc(w)}</span></div>`).join('')}` : ''}`
             : '<p class="muted small">No earlier weekly edition is available to compare with.</p>'}
           <h3>Macro Pulse moves</h3>${v.changes.pulse_moves.slice(0, 6).map((p) => `<div class="change-row"><span class="${/↑/.test(p.direction) ? 'dir-up' : /↓/.test(p.direction) ? 'dir-down' : 'dir-flat'}">${/↑/.test(p.direction) ? '▲' : /↓/.test(p.direction) ? '▼' : '■'}</span><span class="small"><b>${esc(p.indicator)}</b>: ${esc(p.weekly)} <span class="muted">(was ${esc(p.previous)}; ${esc(p.direction)})</span></span></div>`).join('')}
@@ -933,12 +985,12 @@ function previewHtml(p) {
   const GL = GROUP_LABEL
   return `<div class="grid g2" style="margin-top:1rem">
     <section class="panel"><h2>Detected</h2><p>Edition date: <b>${p.edition_date ? esc(fmtDate(p.edition_date, { dow: true })) : '<span style="color:var(--danger)">not found</span>'}</b><br><span class="tiny muted">${esc(p.edition_date_source || '')}</span></p>
-      <div class="kpis" style="grid-template-columns:repeat(3,1fr)"><div class="kpi"><div class="v">${p.stats.highlights}</div><div class="l">Highlights</div></div><div class="kpi"><div class="v">${p.stats.mmc_table + p.stats.others_table}</div><div class="l">Media records</div></div><div class="kpi"><div class="v">${p.stats.front_page}</div><div class="l">Front-page</div></div></div>
+      <div class="kpis" style="grid-template-columns:repeat(3,1fr)"><div class="kpi"><div class="v">${p.stats.highlights}</div><div class="l">Highlights</div></div><div class="kpi"><div class="v">${p.stats.mmc_table + p.stats.others_table}</div><div class="l">${T('Media records')}</div></div><div class="kpi"><div class="v">${p.stats.front_page}</div><div class="l">Front-page</div></div></div>
       ${d.takeaways?.length ? `<p class="small">+ ${d.takeaways.length} key takeaway line(s)</p>` : ''}</section>
     <section class="panel"><h2>Checks <span class="chip chip-grey">${p.flags.length}</span></h2><ul class="flags">${p.flags.map((f) => `<li class="${f.level}"><b>${esc(f.where)}</b> — ${esc(f.message)}</li>`).join('') || '<li class="info">No issues found.</li>'}</ul></section></div>
     <section class="panel" style="margin-top:1rem"><h2>Parsed highlights</h2><div class="table-wrap"><table class="data"><thead><tr><th>Group</th><th>Headline</th><th>Company</th><th>Brief / Insight</th><th>Link</th></tr></thead><tbody>
       ${d.highlights.map((h) => `<tr><td class="small">${esc(GL[h.group])}</td><td><b>${esc(h.headline)}</b> ${h.lang !== 'en' ? `<span class="lang">${LANG[h.lang] || esc(h.lang)}</span>` : ''}<br><span class="tiny muted">${esc(h.publisher || 'publisher not stated')} · ${h.article_date ? esc(fmtDate(h.article_date)) : 'date not stated'}</span></td><td class="small">${esc(h.company_ids.map(companyName).join(', ') || '—')}</td><td class="small">${esc(h.brief.slice(0, 140))}${h.brief.length > 140 ? '…' : ''}<br><i>${esc(h.insight.slice(0, 100))}${h.insight.length > 100 ? '…' : ''}</i></td><td>${safeUrl(h.url) ? '✓' : '—'}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">None</td></tr>'}</tbody></table></div>
-      ${d.mmc_table.length + d.others_table.length ? `<h3>Media records</h3><div class="table-wrap"><table class="data"><thead><tr><th>Table</th><th>Date</th><th>Headline</th><th>Company</th><th>Media</th></tr></thead><tbody>${[...d.mmc_table.map((r) => ['MMC', r]), ...d.others_table.map((r) => ['Others', r])].map(([t, r]) => `<tr><td>${t}</td><td>${esc(r.date)}</td><td>${esc(r.headline)}</td><td>${r.company_id ? esc(companyName(r.company_id)) : `<span class="chip chip-demo">${esc(r.company_label || 'blank')}</span>`}</td><td>${esc(r.media)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${d.mmc_table.length + d.others_table.length ? `<h3>Media records</h3><div class="table-wrap"><table class="data"><thead><tr><th>Table</th><th>Date</th><th>Headline</th><th>Company</th><th>Media</th></tr></thead><tbody>${[...d.mmc_table.map((r) => ['MMC', r]), ...d.others_table.map((r) => ['Others', r])].map(([t, r]) => `<tr><td>${t}</td><td>${esc(r.date)}</td><td>${esc(r.headline)}</td><td>${r.company_id ? esc((r.company_ids || [r.company_id]).map(companyName).join(', ')) : `<span class="chip chip-demo">${esc(r.company_label || 'blank')}</span>`}</td><td>${esc(r.media)}</td></tr>`).join('')}</tbody></table></div>` : ''}
       ${p.unparsed.length ? `<h3>Lines not recognised (${p.unparsed.length})</h3><pre class="small" style="white-space:pre-wrap;background:var(--surface-2);padding:.6rem;border-radius:8px;max-height:200px;overflow:auto">${esc(p.unparsed.join('\n'))}</pre>` : ''}</section>`
 }
 
@@ -1231,15 +1283,15 @@ async function notesLayer(view, ed) {
   paintNotes(view)
   const bar = document.createElement('div'); bar.id = 'noteBar'; bar.className = 'note-bar no-print'
   const mineCount = notesState.list.filter((n) => n.mine).length
-  bar.innerHTML = `<button type="button" class="nb" data-nb="note" title="Click, then click the story or section to attach a private note">📝 Add note</button>
-    <button type="button" class="nb" data-nb="feedback" title="Click, then click the story to send feedback to GSC">💬 Feedback</button>
-    <button type="button" class="nb" data-nb="hl" title="Select text in the report to highlight it">🖍 Highlight</button>
-    <button type="button" class="nb" data-nb="list">My notes${mineCount ? ` <b>${mineCount}</b>` : ''}</button>
-    ${notesState.canAll ? `<label class="nb nb-all"><input type="checkbox" id="nbAll" ${notesState.all ? 'checked' : ''}> Everyone's</label>` : ''}`
+  bar.innerHTML = `<button type="button" class="nb" data-nb="note" title="Click, then click the story or section to attach a private note">${T('📝 Add note')}</button>
+    <button type="button" class="nb" data-nb="feedback" title="Click, then click the story to send feedback to GSC">${T('💬 Feedback')}</button>
+    <button type="button" class="nb" data-nb="hl" title="Select text in the report to highlight it">${T('🖍 Highlight')}</button>
+    <button type="button" class="nb" data-nb="list">${T('My notes')}${mineCount ? ` <b>${mineCount}</b>` : ''}</button>
+    ${notesState.canAll ? `<label class="nb nb-all"><input type="checkbox" id="nbAll" ${notesState.all ? 'checked' : ''}> ${T("Everyone's")}</label>` : ''}`
   document.body.appendChild(bar)
   $$('[data-nb]', bar).forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.nb
-    if (k === 'hl') return toast('Select any text in the Brief, then pick a colour.')
+    if (k === 'hl') return toast(T('Select any text in the Brief, then pick a colour.'))
     if (k === 'list') return openNotesList(view, ed)
     startPlacing(view, ed, k)
   }))
@@ -1379,15 +1431,39 @@ function maybeAutoTour() {
   if (!seen && !new URLSearchParams(location.search).has('notour')) setTimeout(() => startTour(), 700)
 }
 function openGuideMenu(anchor) {
-  const p = popover(anchor, `<div class="menu" role="menu"><button data-gm="tour">▶ Take the tour <span class="tiny muted">· 1 minute</span></button><button data-gm="guide">📖 How to use the Brief</button></div>`)
+  const p = popover(anchor, `<div class="menu" role="menu"><button data-gm="tour">▶ ${S.lang === 'ms' ? 'Ikuti lawatan' : 'Take the tour'} <span class="tiny muted">· ${S.lang === 'ms' ? '1 minit' : '1 minute'}</span></button><button data-gm="guide">📖 ${S.lang === 'ms' ? 'Cara menggunakan Ringkasan' : 'How to use the Brief'}</button></div>`)
   $$('[data-gm]', p).forEach((b) => b.addEventListener('click', () => { closePops(); b.dataset.gm === 'tour' ? startTour() : openGuide() }))
 }
-function tourSteps() {
+function tourSteps() { return S.lang === 'ms' ? tourStepsMS() : tourStepsEN() }
+function tourStepsMS() {
+  const daily = S.product === 'daily'
+  return [
+    { title: 'Selamat datang ke Ringkasan Kumpulan MMC', body: 'Lawatan seminit tentang cara membaca Ringkasan. Tekan Seterusnya, atau gunakan kekunci anak panah. Anda boleh mengulanginya bila-bila masa melalui <b>Panduan</b> di penjuru kanan atas.' },
+    { sel: '#langSwitch', title: 'English atau Bahasa Melayu', body: 'Tukar bahasa di sini. Versi Bahasa Melayu diterjemah daripada teks asal Bahasa Inggeris; tajuk asal kekal dipaparkan.' },
+    { sel: '#productSwitch', title: 'Harian atau Mingguan', body: '<b>Ringkasan Harian</b>: pemantauan media untuk Kumpulan MMC dan Kumpulan Albukhary. <b>Ringkasan Mingguan</b>: risikan strategik untuk minggu tersebut.' },
+    { sel: daily ? '.ed-nav' : '#edSel', title: 'Pilih edisi', body: daily ? 'Edisi terkini dibuka dahulu. Gunakan ‹ dan › untuk bertukar hari, atau tekan tarikh untuk memilih daripada kalendar.' : 'Pilih mana-mana minggu daripada senarai.' },
+    { sel: '#listenBtn', title: 'Dengar Ringkasan', body: 'Tekan <b>Dengar</b> dan Ringkasan akan dibacakan kepada anda: berita utama, ringkasan dan mengapa ia penting. Sesuai semasa dalam perjalanan.' },
+    { sel: '#tabs', title: 'Bahagian', body: '<b>Ringkasan Eksekutif</b>: bacaan dua minit. <b>Laporan Penuh</b>: setiap berita secara lengkap. <b>Tanya</b>: soal edisi terdahulu. <b>Trend</b>, <b>Penunjuk Makro</b> dan <b>Cari Arkib</b> untuk gambaran lebih luas.' },
+    { sel: '.filterbar', tab: 'summary', title: 'Fokus pada kumpulan atau syarikat', body: 'Tapis mengikut kumpulan atau syarikat. Setiap bilangan, bahagian dan berita di halaman ini mengikut tapisan.' },
+    { sel: '.kpis', tab: 'summary', title: 'Sepintas lalu', body: 'Bilangan sorotan utama hari ini, berapa banyak yang melibatkan Kumpulan MMC dan Kumpulan Albukhary, dan apa yang baharu sejak edisi sebelumnya.' },
+    { sel: '.panel-navy', tab: 'summary', title: 'Sorotan eksekutif', body: 'Berita utama hari ini mengikut susunan. Tekan tajuk untuk terus ke berita penuh.' },
+    { sel: '.story', tab: 'summary', title: 'Membaca berita', body: 'Syarikat, tajuk (membuka artikel asal), <b>Ringkasan</b>, dan <b>Analisis</b>: tekan untuk melihat maksudnya kepada kumpulan. Sumber dan tarikh di bahagian bawah.' },
+    { sel: '#sec-wn + .ind-chips', tab: 'summary', title: 'Berita lain, mengikut industri', body: 'Berita perniagaan di luar pemantauan GSC, disusun mengikut industri. Tekan industri untuk menapis; tekan tajuk untuk membuka <b>Apa yang berlaku</b> dan <b>Kesan</b>. Titik biru menandakan berita berkaitan MMC.' },
+    { sel: '#noteBar', tab: 'summary', title: 'Nota, maklum balas dan serlahan', body: '<b>Tambah nota</b> dan <b>Maklum balas</b>: tekan, kemudian tekan berita. <b>Serlahkan</b>: pilih teks dan pilih warna. Hanya anda dan pentadbir Ringkasan boleh melihatnya.' },
+    { sel: '#exportBtn', title: 'Kongsi dan eksport', body: '<b>Kongsi</b> menghantar pautan yang dilindungi; penerima tetap perlu log masuk dengan kod mereka sendiri. <b>Eksport</b> memberikan fail Word atau PDF untuk dicetak.' },
+    { sel: '#addNewsBtn', title: 'Tambah berita (editor)', body: 'Tampal pautan, muat naik PDF atau tangkapan skrin, atau tampal teks. Ringkasan akan membacanya dan menyediakan draf tajuk, ringkasan dan analisis. Semak draf, kemudian tambah.' },
+    { sel: '#themeBtn', title: 'Terang atau gelap', body: 'Tukar antara mod terang dan gelap.' },
+    { sel: '#guideBtn', title: 'Perlukan peringatan?', body: 'Ulang lawatan ini atau baca panduan penuh di sini bila-bila masa.' },
+  ]
+}
+function tourStepsEN() {
   const daily = S.product === 'daily'
   return [
     { title: 'Welcome to the MMC Group Brief', body: 'A one-minute tour of how to read the Brief. Use Next, or the arrow keys. You can replay it any time from <b>Guide</b> at the top right.' },
+    { sel: '#langSwitch', title: 'English or Bahasa Melayu', body: 'Switch language here. The Bahasa Melayu version is translated from the original English; original headlines stay visible.' },
     { sel: '#productSwitch', title: 'Daily or Weekly', body: '<b>Daily Brief</b>: media monitoring for MMC Group and the Albukhary Group. <b>Weekly Brief</b>: strategic intelligence for the week.' },
     { sel: daily ? '.ed-nav' : '#edSel', title: 'Choose the edition', body: daily ? 'The latest edition opens first. Use ‹ and › to step a day, or the date to pick from the calendar.' : 'Pick any week from the list.' },
+    { sel: '#listenBtn', title: 'Listen to the Brief', body: 'Press <b>Listen</b> and the Brief is read to you: each key story, its brief and why it matters. Handy on the move.' },
     { sel: '#tabs', title: 'Sections', body: '<b>Executive Summary</b>: a two-minute read. <b>Full Report</b>: every story in full. <b>Ask</b>: question past editions. <b>Trends</b>, <b>Macro Indicators</b> and <b>Search Archive</b> for the wider picture.' },
     { sel: '.filterbar', tab: 'summary', title: 'Focus on a group or company', body: 'Filter by group or by company. Every count, section and story on the page follows the filter.' },
     { sel: '.kpis', tab: 'summary', title: 'At a glance', body: 'How many key highlights there are today, how many touch MMC Group and the Albukhary Group, and what is new since the previous edition.' },
@@ -1425,10 +1501,11 @@ function showTourStep() {
   const { steps, i, layer } = tourState
   const st = steps[i], last = i === steps.length - 1
   const card = $('.tour-card', layer)
-  card.innerHTML = `<div class="tour-step">${i + 1} of ${steps.length}</div><h3 id="tourT">${esc(st.title)}</h3><p>${st.body}</p>
+  const ms = S.lang === 'ms'
+  card.innerHTML = `<div class="tour-step">${i + 1} ${ms ? 'daripada' : 'of'} ${steps.length}</div><h3 id="tourT">${esc(st.title)}</h3><p>${st.body}</p>
     <div class="tour-dots" aria-hidden="true">${steps.map((_, k) => `<span class="${k === i ? 'on' : ''}"></span>`).join('')}</div>
-    <div class="row"><button class="btn btn-sm btn-ghost" data-t="end">${last ? 'Close' : 'Skip tour'}</button><span class="spacer"></span>
-    ${i ? '<button class="btn btn-sm" data-t="back">Back</button>' : ''}<button class="btn btn-sm btn-primary" data-t="next">${last ? 'Finish' : i ? 'Next' : 'Start'}</button></div>`
+    <div class="row"><button class="btn btn-sm btn-ghost" data-t="end">${last ? (ms ? 'Tutup' : 'Close') : (ms ? 'Langkau' : 'Skip tour')}</button><span class="spacer"></span>
+    ${i ? `<button class="btn btn-sm" data-t="back">${ms ? 'Kembali' : 'Back'}</button>` : ''}<button class="btn btn-sm btn-primary" data-t="next">${last ? (ms ? 'Selesai' : 'Finish') : i ? (ms ? 'Seterusnya' : 'Next') : (ms ? 'Mula' : 'Start')}</button></div>`
   $$('[data-t]', card).forEach((b) => b.addEventListener('click', () => (b.dataset.t === 'end' ? endTour() : tourGo(b.dataset.t === 'next' ? 1 : -1))))
   const el = st.sel && visibleEl(st.sel)
   if (el) { const r = el.getBoundingClientRect(); if (r.top < 70 || r.bottom > innerHeight - 40) el.scrollIntoView({ block: r.height > innerHeight * 0.6 ? 'start' : 'center' }) }
@@ -1463,10 +1540,11 @@ function endTour(silent) {
   const t = tourState; tourState = null
   t.off(); t.layer.remove()
   try { localStorage.setItem(TOUR_KEY(), new Date().toISOString()) } catch {}
-  if (!silent) { track('tour', `end_${t.i + 1}_of_${t.steps.length}`); t.prevFocus?.focus?.(); toast('You can replay the tour any time from Guide.') }
+  if (!silent) { track('tour', `end_${t.i + 1}_of_${t.steps.length}`); t.prevFocus?.focus?.(); toast(S.lang === 'ms' ? 'Anda boleh mengulang lawatan ini bila-bila masa melalui Panduan.' : 'You can replay the tour any time from Guide.') }
 }
 function openGuide() {
   track('guide', 'open')
+  if (S.lang === 'ms') return openGuideMS()
   const ed = can('daily_edit'), adm = can('manage_access'), audit = can('view_audit')
   const sec = (id, t, body) => `<section class="guide-sec" id="g-${id}"><h3>${t}</h3>${body}</section>`
   const parts = [
@@ -1489,4 +1567,187 @@ function openGuide() {
   $$('[data-gto]', m).forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); $('#g-' + a.dataset.gto, m).scrollIntoView({ behavior: 'smooth', block: 'start' }) }))
   const onEsc = (e) => { if (e.key === 'Escape') { m.remove(); document.removeEventListener('keydown', onEsc) } }
   document.addEventListener('keydown', onEsc)
+}
+
+function openGuideMS() {
+  const ed = can('daily_edit'), adm = can('manage_access'), audit = can('view_audit')
+  const parts = [
+    ['start', 'Bermula', `<ul><li>Edisi terkini dibuka dahulu. Tukar antara <b>Ringkasan Harian</b> dan <b>Ringkasan Mingguan</b> di bahagian atas.</li><li>Harian: gunakan ‹ › atau tarikh untuk bertukar hari. Mingguan: pilih minggu daripada senarai.</li><li>Tukar bahasa dengan butang <b>EN / BM</b>. Versi Bahasa Melayu diterjemah daripada teks asal Bahasa Inggeris dan setiap angka disemak; tajuk asal kekal dipaparkan.</li><li>Ringkasan boleh dibaca pada telefon, tablet dan komputer. Gunakan butang separuh bulatan untuk mod terang atau gelap.</li></ul>`],
+    ['listen', 'Dengar Ringkasan', `<ul><li>Tekan <b>🔊 Dengar</b> pada bar edisi. Ringkasan dibacakan: berita utama, ringkasan dan mengapa ia penting, diikuti berita lain berkaitan syarikat kumpulan.</li><li>Gunakan ⏮ ⏯ ⏭ untuk berhenti seketika atau melangkau berita, dan pilih kelajuan bacaan. Berita yang sedang dibaca akan diserlahkan.</li><li>Dalam Bahasa Inggeris, Ringkasan dibaca dengan suara semula jadi. Dalam Bahasa Melayu, suara Bahasa Melayu pada peranti anda digunakan, jadi kualitinya bergantung pada peranti.</li></ul>`],
+    ['read', 'Membaca Ringkasan Harian', `<ul><li><b>Ringkasan Eksekutif</b>: mulakan di sini. Angka utama, sorotan eksekutif hari ini, apa yang berubah sejak edisi sebelumnya, kemudian berita mengikut kumpulan.</li><li><b>Laporan Penuh</b>: setiap berita secara lengkap. Tukar antara <b>Kad</b>, <b>Jadual</b> dan <b>Teks asal</b>.</li><li>Setiap berita menunjukkan syarikat, <b>Ringkasan</b> (apa yang dilaporkan) dan <b>Analisis</b> (mengapa ia penting). Tekan tajuk atau <i>Artikel asal</i> untuk membaca sumber.</li><li>Pautan bertanda <span class="chip chip-grey">Isentia · licensed</span> datang daripada perkhidmatan media berlesen: mungkin memerlukan langganan dan boleh tamat tempoh.</li></ul>`],
+    ['wn', 'Berita lain', `<ul><li>Berita perniagaan di luar pemantauan GSC, disusun mengikut industri: pelabuhan dan logistik, tenaga, kejuruteraan dan pembinaan, penerbangan, hartanah dan lain-lain.</li><li>Tekan industri untuk memaparkan industri itu sahaja; tekan <b>Semua</b> untuk memaparkan semuanya. Dalam setiap industri, berita berkaitan MMC didahulukan (titik biru).</li><li>Tekan tajuk untuk membuka <b>Apa yang berlaku</b> dan <b>Kesan</b>. Semak sumber asal sebelum bergantung pada mana-mana berita.</li></ul>`],
+    ['filter', 'Menapis', `<ul><li>Gunakan <b>Semua Kumpulan / Kumpulan MMC / Kumpulan Albukhary</b> dan senarai syarikat untuk fokus. Bilangan, bahagian dan berita semuanya mengikut tapisan.</li><li>Memilih syarikat induk turut merangkumi anak syarikatnya.</li></ul>`],
+    ['more', 'Tanya, Trend, Penunjuk dan Arkib', `<ul><li><b>Tanya</b>: taip soalan seperti \u201cApakah perkembangan terkini MMC Ports?\u201d. Jawapan hanya daripada edisi diterbitkan yang boleh anda baca, setiap satu dengan tarikh dan sumber.</li><li><b>Trend</b>: liputan dari semasa ke semasa mengikut syarikat dan topik.</li><li><b>Penunjuk Makro</b>: nilai semasa, nilai sebelumnya, perubahan dan purata 4 minggu bagi penunjuk pasaran utama, berserta sumber.</li><li><b>Cari Arkib</b>: cari setiap edisi yang boleh anda baca.</li></ul>`],
+    ['notes', 'Nota, maklum balas dan serlahan', `<ul><li><b>📝 Tambah nota</b>: tekan, kemudian tekan berita atau bahagian untuk menyematkan nota peribadi.</li><li><b>💬 Maklum balas</b>: sama, tetapi dihantar kepada pasukan Ringkasan (contohnya berita yang tertinggal atau tanda syarikat yang salah).</li><li><b>🖍 Serlahkan</b>: pilih mana-mana teks dan pilih warna.</li><li><b>Nota saya</b> menyenaraikan semua yang anda tinggalkan. <b>Hanya anda dan pentadbir Ringkasan boleh melihat nota anda</b>; pembaca lain tidak boleh.</li></ul>`],
+    ['share', 'Berkongsi dan mengeksport', `<ul><li><b>Kongsi</b>: hantar pautan yang dilindungi melalui WhatsApp, Telegram atau e-mel. Pautan tidak mengandungi kandungan laporan; penerima log masuk dengan kod akses sendiri.</li><li><b>Eksport</b>: Word (ringkasan atau laporan penuh), atau <b>Cetak / simpan sebagai PDF</b>.</li><li>Ringkasan ini sulit: jangan majukan eksport kepada pihak selain penerima Kumpulan MMC dan Kumpulan Albukhary yang dibenarkan.</li></ul>`],
+  ]
+  if (ed) parts.push(['add', 'Untuk editor: menambah berita', `<ol><li>Tekan <b>+ Tambah berita</b> pada bar edisi.</li><li>Tampal pautan, muat naik PDF atau tangkapan skrin, atau tampal teks artikel, kemudian tekan <b>Read</b>.</li><li>Semak draf tajuk, tanda syarikat, ringkasan dan analisis. Apa-apa yang tidak dapat disahkan daripada artikel (tarikh, angka) akan ditanda: betulkan atau buang.</li><li>Tandakan kotak pengesahan dan tambah. Berita dimasukkan ke dalam edisi bagi tarikh artikel itu sendiri, sebagai draf sehingga diterbitkan.</li><li>Untuk membuang berita: <b>Admin \u203a Editions</b>, buka edisi, kemudian <b>Remove</b>.</li></ol>`])
+  if (adm || audit) parts.push(['admin', 'Untuk pentadbir', `<ul>${adm ? '<li><b>Admin \u203a Access codes</b>: cipta kod peribadi, tetapkan peranan dan matikan kod.</li>' : ''}${audit ? '<li><b>Admin \u203a Notes &amp; feedback</b>: lihat setiap nota dan maklum balas berserta penulisnya; tandakan maklum balas sebagai selesai.</li><li><b>Admin \u203a Audit log</b>: setiap penerbitan, suntingan dan perubahan akses.</li>' : ''}<li><b>Admin \u203a Indicators</b>: kemas kini nilai penunjuk makro setiap minggu.</li></ul>`])
+  const m = modal(`<div class="row"><h2 style="font-size:1.25rem;margin:0">Cara menggunakan Ringkasan Kumpulan MMC</h2><span class="spacer"></span><button class="btn btn-sm btn-primary" data-g="tour">▶ Ikuti lawatan</button><button class="btn btn-sm" data-close>Tutup</button></div>
+    <nav class="guide-toc" aria-label="Bahagian panduan">${parts.map(([id, t]) => `<a href="#g-${id}" data-gto="${id}">${t}</a>`).join('')}</nav>
+    <div class="guide">${parts.map(([id, t, b]) => `<section class="guide-sec" id="g-${id}"><h3>${t}</h3>${b}</section>`).join('')}<p class="tiny muted">Soalan atau masalah akses: hubungi pentadbir Ringkasan di Arsela atau MMC.</p></div>`)
+  m.querySelector('.modal').classList.add('modal-guide')
+  $('[data-close]', m).addEventListener('click', () => m.remove())
+  $('[data-g]', m).addEventListener('click', () => { m.remove(); startTour() })
+  $$('[data-gto]', m).forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); $('#g-' + a.dataset.gto, m).scrollIntoView({ behavior: 'smooth', block: 'start' }) }))
+  const onEsc = (e) => { if (e.key === 'Escape') { m.remove(); document.removeEventListener('keydown', onEsc) } }
+  document.addEventListener('keydown', onEsc)
+}
+
+// ------------------------------------------------------------- language switch
+const CHROME_BM = {
+  'Confidential — for authorised MMC Group and Albukhary Group recipients. Daily Brief: combined news supplied by GSC and wider news. Weekly Brief: Maida Vale.':
+    'Sulit — untuk penerima Kumpulan MMC dan Kumpulan Albukhary yang dibenarkan. Ringkasan Harian: berita gabungan yang dibekalkan oleh GSC dan berita lain. Ringkasan Mingguan: Maida Vale.',
+}
+function applyChrome() {
+  document.documentElement.lang = S.lang === 'ms' ? 'ms' : 'en'
+  $$('[data-i18n]').forEach((el) => { const k = el.dataset.i18n; el.textContent = S.lang === 'ms' ? (BM[k] || CHROME_BM[k] || k) : k })
+  $$('#langSwitch [data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === S.lang)))
+}
+function setLang(lang) {
+  if (lang === S.lang) return
+  S.lang = lang === 'ms' ? 'ms' : 'en'
+  try { localStorage.setItem('mmcb-lang', S.lang) } catch {}
+  track('lang', S.lang)
+  if (listen) stopListen()
+  applyChrome(); render()
+}
+const trState = {}
+async function loadTranslation(id) {
+  if (trState[id] === 'loading') return
+  trState[id] = 'loading'
+  try {
+    const r = await api(`/api/edition/${encodeURIComponent(id)}/translation`, { allowError: true })
+    if (r && r.ok) { S.tr[id] = r.translation; trState[id] = 'done' } else trState[id] = 'failed'
+  } catch { trState[id] = 'failed' }
+  if (S.editionId === id && S.lang === 'ms' && ['summary', 'report'].includes(S.tab)) render()
+}
+function trNote() {
+  if (S.lang !== 'ms') return ''
+  if (S.product !== 'daily') return '<p class="tr-note">Kandungan Ringkasan Mingguan dipaparkan dalam Bahasa Inggeris.</p>'
+  const st = trState[S.editionId], tr = S.tr[S.editionId]
+  if (!tr && st !== 'failed') return '<p class="tr-note tr-wait" role="status"><span class="spin" aria-hidden="true"></span> Menyediakan versi Bahasa Melayu… teks Bahasa Inggeris dipaparkan sementara.</p>'
+  if (!tr) return '<p class="tr-note">Versi Bahasa Melayu tidak dapat disediakan buat masa ini; teks dipaparkan dalam Bahasa Inggeris.</p>'
+  const left = tr.failed?.length || 0
+  return `<p class="tr-note">Versi Bahasa Melayu, diterjemah daripada teks asal Bahasa Inggeris.${left ? ` ${left} item kekal dalam Bahasa Inggeris kerana angkanya tidak dapat disahkan.` : ''} Tukar ke <button type="button" class="linkish" data-lang-en>EN</button> untuk teks asal.</p>`
+}
+document.addEventListener('click', (e) => { if (e.target.closest('[data-lang-en]')) setLang('en') })
+
+// ------------------------------------------------------------- Read to me
+let listen = null
+function pickVoice(lang) {
+  const vs = speechSynthesis.getVoices()
+  const want = lang === 'ms' ? ['ms', 'id'] : ['en-gb', 'en-au', 'en-us', 'en']
+  const good = (v) => /natural|neural|premium|enhanced|google|siri/i.test(v.name)
+  for (const w of want) {
+    const cand = vs.filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith(w))
+    if (cand.length) return cand.find(good) || cand.find((v) => v.localService) || cand[0]
+  }
+  return null
+}
+function voicesReady() {
+  return new Promise((res) => {
+    if (!('speechSynthesis' in window)) return res(false)
+    if (speechSynthesis.getVoices().length) return res(true)
+    const t = setTimeout(() => res(speechSynthesis.getVoices().length > 0), 1500)
+    speechSynthesis.addEventListener('voiceschanged', () => { clearTimeout(t); res(true) }, { once: true })
+  })
+}
+async function startListen(m) {
+  if (listen) stopListen()
+  const lang = S.lang === 'ms' ? 'ms' : 'en'
+  const ms = lang === 'ms'
+  let r
+  try { r = await api(`/api/edition/${encodeURIComponent(m.id)}/listen?lang=${lang}`) } catch (e) { return toast(e.message) }
+  let device = ms || !r.server_voice
+  if (device) {
+    await voicesReady()
+    if (!('speechSynthesis' in window) || !pickVoice(lang)) {
+      return toast(ms ? 'Peranti ini tiada suara Bahasa Melayu. Tukar ke EN untuk mendengar dalam Bahasa Inggeris, atau pasang suara Bahasa Melayu dalam tetapan peranti.' : 'This device has no voice for reading aloud.', 7000)
+    }
+  }
+  const bar = document.createElement('div'); bar.id = 'listenBar'; bar.className = 'listen-bar no-print'; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', ms ? 'Pemain Dengar' : 'Listen player')
+  bar.innerHTML = `<div class="lb-ctrl">
+      <button type="button" class="lb-btn" data-l="prev" aria-label="${ms ? 'Sebelumnya' : 'Previous'}">⏮</button>
+      <button type="button" class="lb-btn lb-play" data-l="play" aria-label="${ms ? 'Jeda' : 'Pause'}">⏸</button>
+      <button type="button" class="lb-btn" data-l="next" aria-label="${ms ? 'Seterusnya' : 'Next'}">⏭</button></div>
+    <div class="lb-text"><b>${ms ? 'Ringkasan Harian' : 'Daily Brief'} · ${esc(fmtDate(m.edition_date, { dow: true }))}</b><span class="lb-cap" aria-live="polite"></span><div class="lb-prog"><span></span></div></div>
+    <label class="sr-only" for="lbRate">${ms ? 'Kelajuan' : 'Speed'}</label><select id="lbRate" class="lb-sel">${[0.9, 1, 1.15, 1.3, 1.5].map((x) => `<option value="${x}" ${x === 1 ? 'selected' : ''}>${x}×</option>`).join('')}</select>
+    ${device ? '' : `<label class="sr-only" for="lbVoice">Voice</label><select id="lbVoice" class="lb-sel"><option value="f">Voice: female</option><option value="m">Voice: male</option></select>`}
+    <button type="button" class="lb-btn lb-x" data-l="close" aria-label="${ms ? 'Tutup' : 'Close'}">✕</button>`
+  document.body.appendChild(bar)
+  listen = { m, lang, segs: r.segments, i: 0, device, audio: device ? null : new Audio(), rate: 1, voice: 'f', paused: false, bar, gen: 0 }
+  $$('[data-l]', bar).forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.l
+    if (k === 'close') return stopListen()
+    if (k === 'play') return togglePause()
+    playSeg(listen.i + (k === 'next' ? 1 : -1))
+  }))
+  $('#lbRate', bar).addEventListener('change', (e) => { listen.rate = +e.target.value; if (listen.audio) listen.audio.playbackRate = listen.rate; else playSeg(listen.i) })
+  $('#lbVoice', bar)?.addEventListener('change', (e) => { listen.voice = e.target.value; playSeg(listen.i) })
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: `${ms ? 'Ringkasan Harian' : 'Daily Brief'} · ${fmtDate(m.edition_date, { dow: true })}`, artist: 'MMC Group Brief', artwork: [{ src: '/static/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }] })
+    navigator.mediaSession.setActionHandler('pause', () => togglePause(true))
+    navigator.mediaSession.setActionHandler('play', () => togglePause(false))
+    navigator.mediaSession.setActionHandler('nexttrack', () => playSeg(listen.i + 1))
+    navigator.mediaSession.setActionHandler('previoustrack', () => playSeg(listen.i - 1))
+  }
+  track('listen', `start_${lang}`)
+  playSeg(0)
+}
+function segUrl(i) { return `/api/edition/${encodeURIComponent(listen.m.id)}/listen/${i}?lang=en&voice=${listen.voice}` }
+function markReading(anchor) {
+  $$('.reading').forEach((x) => x.classList.remove('reading'))
+  const el = anchor && document.getElementById(anchor)
+  if (el) { el.classList.add('reading'); const r = el.getBoundingClientRect(); if (r.top < 80 || r.top > innerHeight * 0.6) el.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+}
+function playSeg(i) {
+  if (!listen) return
+  if (i < 0) i = 0
+  if (i >= listen.segs.length) return finishListen()
+  const L = listen, gen = ++L.gen
+  L.i = i; L.paused = false
+  const seg = L.segs[i]
+  $('.lb-cap', L.bar).textContent = seg.text.length > 140 ? seg.text.slice(0, 137) + '…' : seg.text
+  $('.lb-prog span', L.bar).style.width = `${Math.round(((i + 1) / L.segs.length) * 100)}%`
+  $('[data-l=play]', L.bar).textContent = '⏸'
+  markReading(seg.anchor)
+  if (!L.device) {
+    L.audio.onended = () => { if (listen === L && gen === L.gen) playSeg(i + 1) }
+    L.audio.onerror = () => {
+      if (listen !== L || gen !== L.gen) return
+      if (pickVoice('en')) { toast('The natural voice is busy; using this device’s voice instead.'); L.device = true; playSeg(i) } else { toast('The voice is not available right now.'); stopListen() }
+    }
+    L.audio.src = segUrl(i); L.audio.playbackRate = L.rate
+    L.audio.play().catch(() => {})
+    return
+  }
+  // Device voice: speak sentence by sentence (long utterances stop early on some browsers).
+  speechSynthesis.cancel()
+  const parts = seg.text.match(/[^.!?]+[.!?]+(\s|$)|[^.!?]+$/g) || [seg.text]
+  const v = pickVoice(L.lang)
+  parts.forEach((txt, k) => {
+    const u = new SpeechSynthesisUtterance(txt.trim())
+    u.voice = v; u.lang = v?.lang || (L.lang === 'ms' ? 'ms-MY' : 'en-GB'); u.rate = L.rate; u.pitch = 1
+    if (k === parts.length - 1) u.onend = () => { if (listen === L && gen === L.gen && !L.paused) playSeg(i + 1) }
+    speechSynthesis.speak(u)
+  })
+}
+function togglePause(force) {
+  const L = listen; if (!L) return
+  const pause = force === undefined ? !L.paused : force
+  L.paused = pause
+  if (L.audio) pause ? L.audio.pause() : L.audio.play().catch(() => {})
+  else pause ? speechSynthesis.pause() : speechSynthesis.resume()
+  const b = $('[data-l=play]', L.bar); b.textContent = pause ? '▶' : '⏸'; b.setAttribute('aria-label', pause ? (L.lang === 'ms' ? 'Main' : 'Play') : (L.lang === 'ms' ? 'Jeda' : 'Pause'))
+}
+function finishListen() { if (listen) track('listen', `done_${listen.lang}`); stopListen() }
+function stopListen() {
+  const L = listen; if (!L) return
+  listen = null
+  L.gen++
+  if (L.audio) { L.audio.pause(); L.audio.src = '' }
+  if ('speechSynthesis' in window) speechSynthesis.cancel()
+  L.bar.remove()
+  $$('.reading').forEach((x) => x.classList.remove('reading'))
 }

@@ -75,6 +75,7 @@ export interface MediaRow {
   lang?: string
   company_id: string // '' when the source label could not be mapped — never silently reassigned
   company_label: string
+  company_ids?: string[] // when the report names several companies for one record (company_id is the first)
   media: string
   url: string
   cluster?: string

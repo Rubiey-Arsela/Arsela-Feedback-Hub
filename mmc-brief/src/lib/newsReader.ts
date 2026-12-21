@@ -134,7 +134,7 @@ const SCHEMA = {
   required: ['headline', 'brief', 'insight', 'article_date', 'publisher', 'language'],
 }
 
-function parseJsonLoose(out: any): any {
+export function parseJsonLoose(out: any): any {
   const r = out?.response ?? out?.result?.response ?? out
   if (r && typeof r === 'object') return r
   const s = String(r || '')

@@ -81,6 +81,10 @@ const HOSTS: Record<string, string> = {
   'thestar.com.my': 'The Star', 'thesun.my': 'The Sun', 'nst.com.my': 'New Straits Times', 'theedgemalaysia.com': 'The Edge Malaysia',
   'bernama.com': 'Bernama', 'malaymail.com': 'Malay Mail', 'freemalaysiatoday.com': 'Free Malaysia Today', 'bharian.com.my': 'Berita Harian',
   'hmetro.com.my': 'Harian Metro', 'utusan.com.my': 'Utusan Malaysia', 'sinarharian.com.my': 'Sinar Harian', 'themalaysianreserve.com': 'The Malaysian Reserve',
+  'msn.com': 'MSN', 'astroawani.com': 'Astro Awani', 'kosmo.com.my': 'Kosmo!', 'mediaselangor.com': 'Media Selangor', 'malaysiagazette.com': 'Malaysia Gazette',
+  'buletintv3.my': 'Buletin TV3', 'klse.i3investor.com': 'i3investor', 'bernamabiz.com': 'BernamaBiz', 'newswav.com': 'Newswav', 'sinardaily.my': 'Sinar Daily',
+  'penangtoday.my': 'Penang Today', 'berita.rtm.gov.my': 'Berita RTM', 'dagangnews.com': 'Dagang News', 'agendadaily.my': 'Agenda Daily', 'klsescreener.com': 'KLSE Screener',
+  'theledger.asia': 'The Ledger', 'malaysiakini.com': 'Malaysiakini', 'thecekodok.com': 'The Cekodok',
   'travelweekly-asia.com': 'TravelWeekly Asia', 'hospitalitynet.org': 'Hospitality Net', 'paultan.org': 'Paul Tan’s Automotive News', 'edgeprop.my': 'EdgeProp',
 }
 export function isLicensedLink(u: string) {
@@ -128,17 +132,46 @@ function cleanUrl(u: string): string {
 export function isHomepage(u: string): boolean {
   try {
     const x = new URL(u)
-    return (x.pathname === '/' || x.pathname === '') && !x.search
+    return (x.pathname === '/' || x.pathname === '' || /^\/[a-z]{2}(-[a-z]{2})?\/?$/i.test(x.pathname)) && !x.search
   } catch {
     return false
   }
 }
 
+// Some reports paste each table cell on its own line (DATE / HEADLINE / COMPANY / MEDIA
+// TITLE, then one line per cell). Fold those back into one tab-separated row per record:
+// a row starts at a line that is a whole date.
+const WHOLE_DATE = /^(\d{1,2}(st|nd|rd|th)?[\s-]+[A-Za-z]{3,9}\.?[\s-,]+\d{4}|\d{1,2}[/.]\d{1,2}[/.]\d{2,4}|\d{4}-\d{2}-\d{2})$/
+const VHEAD = /^(date|tarikh|headline|tajuk|title|company|syarikat|entity|media( title)?|publication|newspaper|akhbar|source)$/i
+function foldVerticalTables(lines: string[]): string[] {
+  const out: string[] = []
+  let inTable = false, hdr: string[] | null = null, hdrOut = false, row: string[] | null = null
+  const flush = () => { if (row) { out.push(row.join('\t')); row = null } }
+  for (const line of lines) {
+    const t = line.trim()
+    const sec = sectionOf(t)
+    if (sec) { flush(); hdr = null; hdrOut = false; inTable = sec === 'front' || sec === 'mmc_table' || sec === 'others_table'; out.push(line); continue }
+    if (!inTable || !t) { flush(); out.push(line); continue }
+    if (!row && VHEAD.test(t) && (hdr || /^(date|tarikh)$/i.test(t))) { (hdr = hdr || []).push(t); continue }
+    if (hdr && hdr.length >= 3) {
+      if (!hdrOut) { out.push(hdr.join('\t')); hdrOut = true }
+      if (WHOLE_DATE.test(t)) { flush(); row = [t]; continue }
+      if (row && row.length < hdr.length) { row.push(t); continue }
+    }
+    flush(); out.push(line)
+  }
+  flush()
+  return out
+}
+const MD_LINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g
+// Lines that close the report or point readers to the tables; never part of a highlight.
+const BOILERPLATE = /^(for other related news|please refer to the table|thank you( and)?|terima kasih|best regards|regards,?$|mmc group strategic communications$|[\w.+-]+@[\w-]+\.[\w.]+$)/i
+
 export function parseGscReport(raw: string, tax: Taxonomy, opts: { editionDate?: string } = {}): ImportResult {
   const flags: ImportFlag[] = []
   const unparsed: string[] = []
   const text = stripEmailHeaders(htmlToText(raw || '')).replace(/\r/g, '')
-  const lines = text.split('\n')
+  const lines = foldVerticalTables(text.split('\n'))
 
   // ---- edition date: explicit override > "Date:" line > first date in the first 15 lines > email date
   let edition_date: string | null = opts.editionDate || null
@@ -165,6 +198,7 @@ export function parseGscReport(raw: string, tax: Taxonomy, opts: { editionDate?:
   let field: 'brief' | 'insight' | null = null
   let n = 0
   let attachmentsMentioned = 0
+  const multiLabels = new Set<string>()
 
   const pushHighlight = () => {
     if (current) {
@@ -184,6 +218,7 @@ export function parseGscReport(raw: string, tax: Taxonomy, opts: { editionDate?:
     if (!t) { field = field && current ? field : null; continue }
     if (/attach(ed|ment)|lampiran/i.test(t)) attachmentsMentioned++
     if (/^subject:/i.test(t) || /^email date:/i.test(t)) continue
+    if (BOILERPLATE.test(t)) { field = null; continue }
 
     const sec = sectionOf(t)
     if (sec) { pushHighlight(); section = sec; header = null; continue }
@@ -237,7 +272,8 @@ export function parseGscReport(raw: string, tax: Taxonomy, opts: { editionDate?:
     }
 
     if (section === 'front' || section === 'mmc_table' || section === 'others_table') {
-      const cells = splitCells(t)
+      const tl = t.replace(MD_LINK, (_m, txt, url) => (/^(www\.)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(txt) ? url : `${txt} ${url}`))
+      const cells = splitCells(tl)
       if (isHeaderRow(cells)) { header = cells.map((c) => c.toLowerCase()); continue }
       const col = (names: RegExp, fallback: number) => {
         const i = header ? header.findIndex((h) => names.test(h)) : -1
@@ -247,7 +283,7 @@ export function parseGscReport(raw: string, tax: Taxonomy, opts: { editionDate?:
       const iHead = col(/headline|tajuk|title(?!.*media)/, 1)
       const iComp = section === 'front' ? -1 : col(/company|syarikat|entity/, 2)
       const iMedia = col(/media|publication|newspaper|akhbar|source/, section === 'front' ? 2 : 3)
-      const u = t.match(URL_RE)
+      const u = tl.match(URL_RE)
       const cellsNoUrl = cells.map((c) => c.replace(URL_RE, '').trim())
       const d = parseDate(cellsNoUrl[iDate] || '', year)
       const headline = (cellsNoUrl[iHead] || '').trim()
@@ -261,15 +297,20 @@ export function parseGscReport(raw: string, tax: Taxonomy, opts: { editionDate?:
         continue
       }
       if (d.ambiguous) flags.push({ level: 'warning', where: headline.slice(0, 50), message: `Date "${cellsNoUrl[iDate]}" read as DD/MM.` })
-      const media = (cellsNoUrl[iMedia] || '').trim()
+      const media = (cellsNoUrl[iMedia] || '').trim() || (cells[iMedia] && URL_RE.test(cells[iMedia]) ? publisherFromUrl(cells[iMedia].match(URL_RE)![0]) : '')
       if (section === 'front') {
         const fr: FrontPageRow = { id: `f${++n}`, date: d.iso, headline, lang: langOf(headline), media, attachment: null }
         data.front_page.push(fr)
       } else {
         const label = (cellsNoUrl[iComp] || '').trim()
         const ids = detectCompanies(tax, label).filter((c) => tax.byId[c]?.group !== 'external')
-        const row: MediaRow = { id: `r${++n}`, date: d.iso, headline, lang: langOf(headline), company_id: ids.length === 1 ? ids[0] : '', company_label: label, media, url: u ? cleanUrl(u[0]) : '' }
-        if (ids.length > 1) flags.push({ level: 'warning', where: headline.slice(0, 50), message: `Company "${label}" matches several companies (${ids.map((i) => tax.byId[i].name).join(', ')}); not assigned — choose one.` })
+        // A label that lists several companies ("A, B") is kept as listed: every named company is tagged.
+        const listed = label.split(/\s*(?:,|;|\/|&|\band\b)\s*/i).filter(Boolean)
+        const each = listed.map((part) => detectCompanies(tax, part).filter((c) => tax.byId[c]?.group !== 'external'))
+        const multi = listed.length > 1 && each.every((x) => x.length === 1) ? [...new Set(each.map((x) => x[0]))] : null
+        const row: MediaRow = { id: `r${++n}`, date: d.iso, headline, lang: langOf(headline), company_id: multi ? multi[0] : ids.length === 1 ? ids[0] : '', company_label: label, media, url: u ? cleanUrl(u[0]) : '' }
+        if (multi && multi.length > 1) { row.company_ids = multi; multiLabels.add(label) }
+        else if (ids.length > 1 && !multi) flags.push({ level: 'warning', where: headline.slice(0, 50), message: `Company "${label}" matches several companies (${ids.map((i) => tax.byId[i].name).join(', ')}); not assigned — choose one.` })
         data[section].push(row)
       }
       continue
@@ -331,14 +372,17 @@ export function parseGscReport(raw: string, tax: Taxonomy, opts: { editionDate?:
     if (!r.media) flags.push({ level: 'warning', where: w, message: 'Media title missing.' })
     if (edition_date && r.date > edition_date) flags.push({ level: 'warning', where: w, message: `Article date ${r.date} is after the edition date ${edition_date}.` })
   }
+  let homepages = 0
   for (const x of [...data.highlights, ...allRows]) {
     const w = x.headline.slice(0, 60)
     if (!x.url) continue
-    if (isHomepage(x.url)) { flags.push({ level: 'warning', where: w, message: 'Link is a publisher homepage, not the article — removed.' }); x.url = '' }
+    if (isHomepage(x.url)) { homepages++; x.url = '' }
     else if (!/^https:\/\//i.test(x.url)) flags.push({ level: 'info', where: w, message: 'Link is not HTTPS.' })
     else if (isLicensedLink(x.url)) flags.push({ level: 'info', where: w, message: 'Licensed media link (Isentia): readers may need a subscription and the link may expire. Confirm redistribution is permitted.' })
     else if (/[?&](token|sig|signature|expires|auth|key)=/i.test(x.url)) flags.push({ level: 'warning', where: w, message: 'Link looks signed or time-limited (e.g. a licensed-media URL). Confirm it may be redistributed.' })
   }
+  for (const l of multiLabels) flags.push({ level: 'info', where: 'Company tags', message: `"${l}": the report names several companies for these records; each named company is tagged.` })
+  if (homepages) flags.push({ level: 'info', where: 'Links', message: `${homepages} link(s) pointed to a publisher's homepage, not the article; they were removed. The media title is kept.` })
   const missing = [...data.highlights, ...allRows].filter((x) => !x.url).length
   if (missing) flags.push({ level: 'info', where: 'Links', message: `${missing} record(s) have no source link. They will show as "link not supplied".` })
 

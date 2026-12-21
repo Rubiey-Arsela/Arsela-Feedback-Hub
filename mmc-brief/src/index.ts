@@ -16,8 +16,9 @@ import {
 } from './lib/editions'
 import { ask, buildDocs, recognisedTerms, searchArchive } from './lib/ask'
 import { parseGscReport } from './lib/importer'
-import { parseDigest, byArticleDate } from './lib/digest'
+import { parseDigest, byArticleDate, mergeDigest } from './lib/digest'
 import { readLink, draftNews, type NewsSource } from './lib/newsReader'
+import { getTranslation, listenScript, speakEnglish, visibleTranslation, warmAudio } from './lib/i18n'
 import { EMBEDDED, ASSET_VERSION } from './embedded-static'
 import { detectWeeklyDates, draftBriefInsight, extractWeekly, pdfToLines, pdfToText } from './lib/weeklyPdf'
 import { exportDailyDocx, exportWeeklyDocx } from './lib/export'
@@ -152,6 +153,47 @@ api.get('/edition/:id', async (c) => {
   return c.json({ ok: true, meta: m, view: weeklyView(tax, publishedBody(row, s, tax) as WeeklyData, order, prev[0] || null) })
 })
 
+// Bahasa Melayu version of a Daily edition: only the items this reader may see.
+async function readerDaily(c: Context<AppEnv>) {
+  const row = await getReaderEdition(c, c.req.param('id')!)
+  if (!row || !row.published_data || row.type !== 'daily') return null
+  const tax = await loadTaxonomy(c.env.DB)
+  return { row, full: JSON.parse(row.published_data) as DailyData, visible: publishedBody(row, c.get('session'), tax) as DailyData }
+}
+api.get('/edition/:id/translation', async (c) => {
+  const r = await readerDaily(c)
+  if (!r) return c.json({ ok: false, error: 'The Bahasa Melayu version is available for published Daily editions only.' }, 404)
+  try {
+    const tr = await getTranslation(c.env, r.row.id, r.full)
+    return c.json({ ok: true, lang: 'ms', translation: visibleTranslation(tr, r.visible) })
+  } catch (e: any) { return c.json({ ok: false, error: e.message || 'Translation failed.' }, 503) }
+})
+const listenLang = (c: Context<AppEnv>) => (c.req.query('lang') === 'ms' ? 'ms' : 'en') as 'en' | 'ms'
+async function scriptFor(c: Context<AppEnv>) {
+  const r = await readerDaily(c)
+  if (!r) return null
+  const lang = listenLang(c)
+  const tr = lang === 'ms' ? visibleTranslation(await getTranslation(c.env, r.row.id, r.full).catch(() => ({ items: {}, failed: [] })), r.visible) : undefined
+  return listenScript(r.visible, r.row.edition_date, lang, tr)
+}
+api.get('/edition/:id/listen', async (c) => {
+  const segs = await scriptFor(c)
+  if (!segs) return c.json({ ok: false, error: 'Read to me is available for published Daily editions.' }, 404)
+  // Start making the later parts now, so they are ready by the time the listener gets there.
+  if (listenLang(c) === 'en' && c.env.AI) c.executionCtx.waitUntil(warmAudio(c.env, segs.slice(1), c.req.query('voice') === 'm' ? 'm' : 'f'))
+  return c.json({ ok: true, lang: listenLang(c), segments: segs, server_voice: listenLang(c) === 'en' && !!c.env.AI })
+})
+api.get('/edition/:id/listen/:n', async (c) => {
+  const segs = await scriptFor(c)
+  const n = parseInt(c.req.param('n'), 10)
+  if (!segs || !(n >= 0 && n < segs.length)) return c.json({ ok: false, error: 'Not found.' }, 404)
+  if (listenLang(c) !== 'en') return c.json({ ok: false, error: 'Bahasa Melayu is read by the device voice.' }, 422)
+  try {
+    const { bytes, stream, model } = await speakEnglish(c.env, segs[n].text, c.req.query('voice') === 'm' ? 'm' : 'f', (p) => c.executionCtx.waitUntil(p))
+    return new Response((stream || bytes) as unknown as BodyInit, { headers: { 'content-type': 'audio/mpeg', 'cache-control': 'private, max-age=86400', 'x-voice': model } })
+  } catch (e: any) { return c.json({ ok: false, error: e.message || 'Voice not available.' }, 503) }
+})
+
 api.get('/trends', async (c) => {
   const s = c.get('session')
   const type = (c.req.query('type') || 'daily') as ReportType
@@ -239,6 +281,8 @@ const TRACK: Record<string, RegExp> = {
   export: /^(docx_summary|docx_full|print)$/,
   share: /^(whatsapp|telegram|copy|email)$/,
   tour: /^(start|end_\d{1,2}_of_\d{1,2})$/,
+  lang: /^(en|ms)$/,
+  listen: /^(start_(en|ms)|done_(en|ms)|device_(en|ms))$/,
   guide: /^open$/,
 }
 api.post('/track', async (c) => {
@@ -467,6 +511,12 @@ admin.post('/edition/:id/:action', async (c) => {
     if (issues.length) return c.json({ ok: false, error: 'This edition cannot be published yet.', issues }, 422)
     await db.prepare("UPDATE editions SET status = 'published', published_data = data, published_version = version, withdrawn = 0, published_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").bind(row.id).run()
     await rev('published')
+    // Prepare the Bahasa Melayu version in the background so the first reader doesn't wait.
+    if (row.type === 'daily' && c.env.AI) {
+      c.executionCtx.waitUntil(getTranslation(c.env, row.id, data as DailyData).catch(() => {}))
+      // ...and the English audio, so "Listen" starts at once for the first reader.
+      c.executionCtx.waitUntil(warmAudio(c.env, listenScript(data as DailyData, row.edition_date, 'en')))
+    }
   } else if (action === 'withdraw') {
     await db.prepare("UPDATE editions SET withdrawn = 1, updated_at = datetime('now') WHERE id = ?").bind(row.id).run()
     await rev(row.status)
@@ -505,6 +555,12 @@ async function importDaily(c: Context<AppEnv>, text: string, b: { edition_date?:
   if (existing && !b.replace) return c.json({ ok: false, needs_confirmation: true, existing: compare, error: 'An edition for this date already exists. Confirm to replace its working copy.' }, 409)
   const period = { period_start: result.data.mmc_table.concat(result.data.others_table).reduce((m, r) => (!m || r.date < m ? r.date : m), ''), period_end: result.edition_date! }
   if (existing) {
+    // A re-imported GSC report replaces GSC's content only: wider news and news added by
+    // editors stay with the edition.
+    const prevData = safeJson<DailyData>(existing.data, emptyDaily())
+    if (prevData.digest && !result.data.digest) result.data.digest = prevData.digest
+    const added = (prevData.highlights || []).filter((h) => h.added_by && !result.data.highlights.some((x) => x.id === h.id))
+    if (added.length) result.data.highlights.push(...added)
     await writeWorking(c, existing, result.data, 'import', `Imported GSC report (${result.stats.highlights} highlights, ${result.stats.mmc_table + result.stats.others_table} media records)`, { source_file: sourceFile as any, ...period })
   } else {
     await c.env.DB.prepare(`INSERT INTO editions (id, type, edition_date, period_start, period_end, title, owner, status, data, content_hash, version, source_file, created_by) VALUES (?, 'daily', ?, ?, ?, 'MMC Group Daily Media Monitoring', 'GSC', 'draft', ?, ?, 1, ?, ?)`)
@@ -565,7 +621,7 @@ admin.post('/daily/digest', async (c) => {
   const dates = [...new Set([...raw.days.map((d) => d.date), ...parsed.days.map((d) => d.date)])].sort()
   const byDate = new Map(parsed.days.map((d) => [d.date, d.digest]))
   const plan = [] as { date: string; edition_id: string; items: number; action: string }[]
-  const work = [] as { row: EditionRow; digest: DailyDigest | null }[]
+  const work = [] as { row: EditionRow; digest: DailyDigest; added: number }[]
   for (const date of dates) {
     const id = dailyId(date)
     const digest = byDate.get(date)
@@ -575,17 +631,20 @@ admin.post('/daily/digest', async (c) => {
       if (n) plan.push({ date, edition_id: id, items: n, action: 'skipped — no Brief for this date' + (row ? ' yet (import the GSC report first)' : '') })
       continue
     }
-    const had = !!safeJson<DailyData>(row.data, emptyDaily()).digest
-    if (n) { plan.push({ date, edition_id: id, items: n, action: 'add to edition (new draft)' }); work.push({ row, digest: digest! }) }
-    else if (had) { plan.push({ date, edition_id: id, items: 0, action: 'remove earlier section — its articles belong to another date (new draft)' }); work.push({ row, digest: null }) }
+    if (!n) continue
+    // Merge with the wider news the edition already has; nothing is removed.
+    const m = mergeDigest(safeJson<DailyData>(row.data, emptyDaily()).digest, digest!, date)
+    if (!m.added) { plan.push({ date, edition_id: id, items: n, action: 'no change — every item is already in this edition' }); continue }
+    plan.push({ date, edition_id: id, items: n, action: `add ${m.added} new item(s)${m.already ? `, ${m.already} already there` : ''} (new draft)` })
+    work.push({ row, digest: m.digest, added: m.added })
   }
   if (mode !== 'save') return c.json({ ok: true, preview: { ...parsed, plan } })
   if (parsed.flags.some((f) => f.level === 'error')) return c.json({ ok: false, error: 'The digest has blocking errors; nothing was saved.', preview: { ...parsed, plan } }, 422)
   const saved: string[] = []
-  for (const { row, digest } of work) {
+  for (const { row, digest, added } of work) {
     const data = safeJson<DailyData>(row.data, emptyDaily())
-    if (digest) data.digest = digest; else delete data.digest
-    await writeWorking(c, row, data, 'digest', digest ? `Added wider news (${digest.items.length} items), filed by article date` : 'Removed wider news: its articles are filed under their own date')
+    data.digest = digest
+    await writeWorking(c, row, data, 'digest', `Added ${added} wider news item(s), filed by article date (${digest.items.length} in total)`)
     saved.push(row.id)
   }
   return c.json({ ok: true, saved, plan })

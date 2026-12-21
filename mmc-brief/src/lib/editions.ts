@@ -272,7 +272,7 @@ export function dailyView(d: DailyData, previous: { row: EditionRow; data: Daily
     for (const p of previous) {
       const cands = [
         ...(p.data.highlights || []).map((x) => ({ cluster: x.cluster, headline: x.headline, cos: x.company_ids || [], media: x.publisher || '', date: x.article_date || '' })),
-        ...[...(p.data.mmc_table || []), ...(p.data.others_table || [])].map((r) => ({ cluster: r.cluster, headline: r.headline, cos: r.company_id ? [r.company_id] : [], media: r.media, date: r.date })),
+        ...[...(p.data.mmc_table || []), ...(p.data.others_table || [])].map((r) => ({ cluster: r.cluster, headline: r.headline, cos: r.company_ids?.length ? r.company_ids : r.company_id ? [r.company_id] : [], media: r.media, date: r.date })),
       ]
       for (const r of cands) {
         if ((h.cluster && h.cluster === r.cluster) || (h.company_ids.some((x) => r.cos.includes(x)) && jaccard(ht, tokens(r.headline)) >= 0.3)) {
