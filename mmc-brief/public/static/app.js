@@ -1272,14 +1272,20 @@ function anchorOf(el, view) {
   const a = el && el.closest && el.closest('[id]')
   return a && view.contains(a) && a !== view ? a : null
 }
+let notesGen = 0
 async function notesLayer(view, ed) {
   $('#noteBar')?.remove()
   $$('.note-pop').forEach((x) => x.remove())
   if (!ed || ed.meta.placeholder || !['summary', 'report'].includes(S.tab)) return
   const edId = ed.meta.id
   if (notesState.ed !== edId) notesState = { ed: edId, list: [], all: false, canAll: false, placing: null }
-  try { const r = await api(`/api/notes?edition=${encodeURIComponent(edId)}${notesState.all ? '&all=1' : ''}`); notesState.list = r.notes; notesState.canAll = r.can_see_all } catch { return }
+  const gen = ++notesGen
+  let r
+  try { r = await api(`/api/notes?edition=${encodeURIComponent(edId)}${notesState.all ? '&all=1' : ''}`) } catch { return }
+  if (gen !== notesGen) return // a newer render (e.g. language switch) took over
   if (S.editionId !== ed.meta.id && S.editionId) return
+  notesState.list = r.notes; notesState.canAll = r.can_see_all
+  $$('#noteBar').forEach((x) => x.remove())
   paintNotes(view)
   const bar = document.createElement('div'); bar.id = 'noteBar'; bar.className = 'note-bar no-print'
   const mineCount = notesState.list.filter((n) => n.mine).length
@@ -1303,7 +1309,8 @@ async function notesLayer(view, ed) {
   }
 }
 function paintNotes(view) {
-  $$('.sticky', view).forEach((x) => x.remove())
+  $$('.sticky-row, .sticky').forEach((x) => x.remove())
+  $$('mark.rn', view).forEach((m) => { const p = m.parentNode; while (m.firstChild) p.insertBefore(m.firstChild, m); p.removeChild(m); p.normalize() })
   for (const n of notesState.list) {
     const el = n.anchor ? document.getElementById(n.anchor) : null
     if (n.kind === 'highlight') { if (el || !n.anchor) markText(el || view, n); continue }
