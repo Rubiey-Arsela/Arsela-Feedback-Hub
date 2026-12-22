@@ -409,10 +409,25 @@ function storyCard(h, v, opts = {}) {
     ${rel.length ? `<details class="related"><summary>${T('Related previous coverage')} (${rel.length})</summary><ul>${rel.map((r) => `<li><a href="#/daily/${esc(r.edition_id)}/report">${esc(fmtShort(r.edition_date))} edition</a> — ${esc(r.headline)}${r.media ? ` <span class="muted">(${esc(r.media)})</span>` : ''}</li>`).join('')}</ul></details>` : ''}
   </article>`
 }
+// Closed by default: the title shows the counts, a click opens the list.
+function changesCount(v) {
+  const c = v.changes
+  if (!c.previous) return ''
+  const vis = changesVis()
+  const n = c.new.filter(vis).length, k = c.continuing.filter(vis).length
+  return [n ? `${n} ${S.lang === 'ms' ? 'baharu' : 'new'}` : '', k ? `${k} ${S.lang === 'ms' ? 'berterusan' : 'continuing'}` : ''].filter(Boolean).join(' · ')
+}
+function changesVis() { return (x) => (S.company ? companyAndChildren(S.company).has(x.company_id) : S.group === 'all' || wsOfCompany(x.company_id) === S.group || (!x.company_id && S.group === 'mmc')) }
+// Printing shows the list in full.
+window.addEventListener('beforeprint', () => document.querySelectorAll('details.chg-fold').forEach((d) => { d.open = true }))
+function changesFold(v, head, cls = '') {
+  const cnt = changesCount(v)
+  return `<details class="chg-fold ${cls}"><summary>${head}<span class="chg-meta">${cnt ? `<span class="chg-count">${esc(cnt)}</span>` : ''}<span class="chg-tog" aria-hidden="true"></span></span></summary>${cls === 'chg-section' ? `<section class="panel">${changesPanel(v)}</section>` : changesPanel(v)}</details>`
+}
 function changesPanel(v) {
   const c = v.changes
   if (!c.previous) return `<p class="muted small">${T('No earlier edition is available to compare with.')}</p>`
-  const vis = (x) => (S.company ? companyAndChildren(S.company).has(x.company_id) : S.group === 'all' || wsOfCompany(x.company_id) === S.group || (!x.company_id && S.group === 'mmc'))
+  const vis = changesVis()
   const rows = [
     ...c.new.filter(vis).map((x) => `<div class="change-row"><span class="badge badge-new">${T('NEW')}</span><span>${esc(x.headline)} <span class="muted small">· ${esc(x.company_id ? companyName(x.company_id) : T('untagged'))}${x.records > 1 ? ` · ${x.records} sources` : ''}</span></span></div>`),
     ...c.continuing.filter(vis).map((x) => `<div class="change-row"><span class="badge badge-cont">${T('CONTINUING')}</span><span>${esc(x.headline)} <span class="muted small">· ${esc(x.company_id ? companyName(x.company_id) : T('untagged'))} · ${x.records} source${x.records > 1 ? 's' : ''} today, ${x.previous_records} previously</span></span></div>`),
@@ -451,7 +466,7 @@ function renderDailySummary(view, ed) {
       <section class="panel panel-navy"><h2>${T('Daily Executive Highlights')}</h2>
         ${hs.length ? `<ol class="hl-list">${hs.map((h, i) => `<li><span class="idx">${i + 1}</span><span><button class="linkish" data-jump="hl-${esc(h.id)}">${esc(hx(h, 'headline'))}</button><br><span class="small muted">${esc(h.company_ids.map(companyName).join(', ') || h.source_company_label || T('Company not tagged'))} · ${esc(GROUP_LABEL[h.group].replace(/^[A-D]\. /, ''))}</span></span></li>`).join('')}</ol>` : `<p class="muted">${T('No highlights in this filter.')}</p>`}
       </section>
-      <section class="panel"><h2>${T('What has changed since the previous edition')}</h2>${changesPanel(v)}</section>
+      <section class="panel">${changesFold(v, `<h2>${T('What has changed since the previous edition')}</h2>`)}</section>
     </div>
     ${groups.map(([g, list, w]) => `<div class="section-title"><h2>${esc(GROUP_LABEL[g])}</h2><span class="chip ${g === 'mmc' ? 'chip-mmc' : g === 'other' || g === 'market' ? 'chip-grey' : 'chip-ab'}">${S.lang === 'ms' ? `${list.length + w.length} berita` : plural(list.length + w.length, 'story', 'stories')}</span><span class="line"></span></div>
       ${list.length ? `<div class="stories">${list.map((h) => storyCard(h, v, { compact: true })).join('')}</div>` : ''}
@@ -501,8 +516,7 @@ function renderDailyReport(view, ed) {
     ${trNote()}${filterBar({ modes: true })}
     ${sectionTitle(++n, T('Daily Executive Highlights'))}
     <section class="panel"><ol class="hl-list">${hs.map((h, i) => `<li><span class="idx">${i + 1}</span><button class="linkish" data-jump="hl-${esc(h.id)}">${esc(hx(h, 'headline'))}</button></li>`).join('') || `<li class="muted">${T('No highlights in this filter.')}</li>`}</ol></section>
-    ${sectionTitle(++n, T('What Has Changed Since the Previous Edition'))}
-    <section class="panel">${changesPanel(v)}</section>
+    ${changesFold(v, sectionTitle(++n, T('What Has Changed Since the Previous Edition')), 'chg-section')}
     ${showMMC && (by('mmc').length || staffView) ? sectionTitle(++n, T('Key Highlights — MMC Group')) + hlBlock(by('mmc')) : ''}
     ${by('other').length ? sectionTitle('•', T('Other Key Highlights')) + hlBlock(by('other')) : ''}
     ${showMMC && (supplied || staffView) ? sectionTitle(++n, T('MMC Group Company Media Coverage')) + (supplied ? mediaTable(d.mmc_table, v.clusters.mmc, 'mmc_table') : notSupplied) : ''}
